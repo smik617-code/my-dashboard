@@ -1,5 +1,5 @@
 // ✏️ 기본 데이터입니다. 화면에서 수정한 내용은 이 브라우저(localStorage)에만 저장돼요.
-// 루틴·수익·협찬·결혼 할 일은 예시 데이터예요. 입주 체크리스트 항목 이름은 청약 사이트 목록을 참고했고, 금액은 넣지 않았어요.
+// 수익·협찬·결혼 할 일은 예시 데이터예요. 하루 루틴은 빈 목록에서 시작해 화면에서 직접 추가해요. 입주 체크리스트 항목 이름은 청약 사이트 목록을 참고했고, 금액은 넣지 않았어요.
 window.DASHBOARD_CONFIG = {
   owner: "승미",
   blogName: "집순미의 우리집 이야기",
@@ -9,15 +9,8 @@ window.DASHBOARD_CONFIG = {
   ],
   wedding: { date: "2027-03-27", time: "12:20", venue: "동탄 아르떼벨라" },
   moveIn: { date: "2028-07-01", note: "2028년 7월경 입주 예정 (대략적인 날짜)", place: "화성동탄2 C14블록 동탄역 e편한세상 어반원 · 6년 분양전환 공공임대" },
-  routine: [
-    { id: "r1", time: "07:30", title: "기상 · 물 한 잔" },
-    { id: "r2", time: "09:00", title: "블로그 글 쓰기" },
-    { id: "r3", time: "12:00", title: "점심 · 휴식" },
-    { id: "r4", time: "14:00", title: "체험단 촬영 · 후기 작성" },
-    { id: "r5", time: "17:00", title: "산책 · 운동" },
-    { id: "r6", time: "20:00", title: "결혼 준비 체크" },
-    { id: "r7", time: "22:30", title: "하루 정리 · 취침 준비" }
-  ],
+  routineWeekday: [],
+  routineWeekend: [],
   revenue: [
     { id: "m1", month: "2026-07", amount: 120000 },
     { id: "m2", month: "2026-08", amount: 150000 },

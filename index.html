@@ -25,10 +25,16 @@
         <div class="date" id="date"></div>
         <h1 id="greet"></h1>
       </div>
-      <button class="btn ghost" id="reset" title="이 브라우저에 저장된 내용을 처음 상태로 되돌려요">처음으로 초기화</button>
+      <div class="top-actions">
+        <button class="btn sm" id="edit-all" type="button">전체 편집</button>
+        <button class="btn ghost sm" id="export" type="button">내보내기</button>
+        <label class="btn ghost sm" for="import-file">가져오기</label>
+        <input id="import-file" type="file" accept="application/json,.json" hidden>
+        <button class="btn ghost sm" id="reset" type="button" title="이 브라우저에 저장된 내용을 처음 상태로 되돌려요">처음으로 초기화</button>
+      </div>
     </header>
     <div id="view"></div>
-    <p class="foot">입력한 내용은 이 브라우저에만 저장돼요. 다른 기기와는 공유되지 않아요. · 표시된 (예시) 항목은 샘플 데이터예요.</p>
+    <p class="foot">입력한 내용은 이 브라우저에만 저장돼요. 다른 기기와는 공유되지 않아요. 편집·내보내기·가져오기로 관리할 수 있어요. · 표시된 (예시) 항목은 샘플 데이터예요.</p>
   </main>
 </div>
 <script src="config.js"></script>

@@ -2,6 +2,14 @@
 // 수익·협찬·결혼 할 일은 예시 데이터예요. 하루 루틴은 빈 목록에서 시작해 화면에서 직접 추가해요. 입주 체크리스트 항목 이름은 청약 사이트 목록을 참고했고, 금액은 넣지 않았어요.
 window.DASHBOARD_CONFIG = {
   owner: "승미",
+  navItems: [
+    { id: "home", icon: "🏠", label: "홈" },
+    { id: "routine", icon: "⏰", label: "하루 루틴" },
+    { id: "blog", icon: "📝", label: "블로그" },
+    { id: "wedding", icon: "💍", label: "결혼 준비" },
+    { id: "move", icon: "🏡", label: "입주 일정" },
+    { id: "market", icon: "📈", label: "시장 브리핑" }
+  ],
   blogName: "집순미의 우리집 이야기",
   blogTools: [
     { name: "판다랭크", url: "https://pandarank.net/" },

@@ -5,6 +5,62 @@
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const uid = () => "x" + Math.random().toString(36).slice(2, 9);
   const OLD_ROUTINE_IDS = new Set(["r1", "r2", "r3", "r4", "r5", "r6", "r7"]);
+
+  const NAV_ITEMS = (D.navItems && D.navItems.length) ? D.navItems : [
+    { id: "home", icon: "🏠", label: "홈" },
+    { id: "routine", icon: "⏰", label: "하루 루틴" },
+    { id: "blog", icon: "📝", label: "블로그" },
+    { id: "wedding", icon: "💍", label: "결혼 준비" },
+    { id: "move", icon: "🏡", label: "입주 일정" },
+    { id: "market", icon: "📈", label: "시장 브리핑" }
+  ];
+  const NAV_IDS = NAV_ITEMS.map(i => i.id);
+  const navMeta = id => NAV_ITEMS.find(i => i.id === id) || { id, icon: "•", label: id };
+  const PIN_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M16 9V4h1V2H7v2h1v5c0 1.66-1.34 3-3 3v2h5.2v7h1.6v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>';
+  function syncNav(state) {
+    const known = new Set(NAV_IDS);
+    let pinned = Array.isArray(state.navPinned) ? state.navPinned.filter(id => known.has(id)) : [];
+    const seen = new Set();
+    pinned = pinned.filter(id => seen.has(id) ? false : (seen.add(id) || true));
+    let order = Array.isArray(state.navOrder) ? state.navOrder.filter(id => known.has(id) && !seen.has(id) && (seen.add(id) || true)) : [];
+    NAV_IDS.forEach(id => { if (!seen.has(id)) order.push(id); });
+    state.navPinned = pinned;
+    state.navOrder = order;
+    return state;
+  }
+  function renderNav() {
+    const box = document.getElementById("nav-list");
+    if (!box) return;
+    const pinnedSet = new Set(S.navPinned);
+    box.innerHTML = [...S.navPinned, ...S.navOrder].map(id => {
+      const m = navMeta(id), pinned = pinnedSet.has(id), on = view === id;
+      return `<div class="nav-item${on ? " active" : ""}${pinned ? " pinned" : ""}" data-view="${esc(id)}" data-id="${esc(id)}">
+        <button type="button" class="nav-go" data-view="${esc(id)}"><span class="ic">${m.icon}</span><span class="lb">${esc(m.label)}</span></button>
+        <button type="button" class="nav-pin" data-id="${esc(id)}" aria-label="${pinned ? "고정 해제" : "메뉴 고정"}" aria-pressed="${pinned ? "true" : "false"}" title="${pinned ? "고정 해제" : "위에 고정"}">${PIN_SVG}</button>
+      </div>`;
+    }).join("");
+  }
+  function togglePin(id) {
+    if (!NAV_IDS.includes(id)) return;
+    const pinned = S.navPinned.indexOf(id);
+    if (pinned >= 0) {
+      S.navPinned.splice(pinned, 1);
+      S.navOrder.unshift(id);
+    } else {
+      S.navOrder = S.navOrder.filter(x => x !== id);
+      S.navPinned.push(id);
+    }
+    syncNav(S); save(); renderNav();
+  }
+  function applyNavDom() {
+    const box = document.getElementById("nav-list");
+    if (!box) return;
+    [...S.navPinned, ...S.navOrder].forEach(id => {
+      const el = box.querySelector('.nav-item[data-id="' + CSS.escape(id) + '"]');
+      if (el) box.appendChild(el);
+    });
+  }
+
   const DEFAULT = () => ({
     routineWeekday: clone(D.routineWeekday || []),
     routineWeekend: clone(D.routineWeekend || []),
@@ -18,7 +74,10 @@
     moveBalancePct: 0,
     wedding: clone(D.wedding),
     moveIn: clone(D.moveIn),
-    blogName: D.blogName
+    blogName: D.blogName,
+    navOrder: NAV_IDS.slice(),
+    navPinned: [],
+    calMemos: {}
   });
   const clampPct = v => Math.min(100, Math.max(0, Math.round(Number(v) || 0)));
   const LEGACY_MOVE = new Set(["h1", "h2", "h3", "h4"]);
@@ -40,16 +99,19 @@
     if (!state.wedding || !state.wedding.date) state.wedding = clone(D.wedding);
     if (!state.moveIn || !state.moveIn.date) state.moveIn = clone(D.moveIn);
     if (!state.blogName) state.blogName = D.blogName;
+    if (!state.calMemos || typeof state.calMemos !== "object" || Array.isArray(state.calMemos)) state.calMemos = {};
+    syncNav(state);
     return state;
   }
   let S;
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || "null");
     S = migrate(Object.assign(DEFAULT(), raw || {}), raw);
-  } catch (e) { S = DEFAULT(); }
+  } catch (e) { S = syncNav(DEFAULT()); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
   let editAll = false;
+  let calCursor = null, calSelected = null, bulkDraft = "", bulkMsg = "";
   const editSec = {};
   const isEdit = sec => editAll || !!editSec[sec];
   const editBtn = sec => {
@@ -126,9 +188,140 @@
       <ul class="list">${rows || empty}</ul>
       ${(full || editing || !st.total) ? addForm : ""}</section>`;
   }
-  function routineBoard(full) {
-    return `<div class="routine-split">${routinePane("weekday", "평일 루틴", { full })}${routinePane("weekend", "주말 루틴", { full })}</div>`;
+
+  const HOLIDAYS = {
+    "2026-01-01": "신정", "2026-02-16": "설날 연휴", "2026-02-17": "설날", "2026-02-18": "설날 연휴",
+    "2026-03-01": "삼일절", "2026-03-02": "대체공휴일", "2026-05-05": "어린이날",
+    "2026-05-24": "부처님오신날", "2026-05-25": "대체공휴일", "2026-06-06": "현충일",
+    "2026-08-15": "광복절", "2026-08-17": "대체공휴일",
+    "2026-09-24": "추석 연휴", "2026-09-25": "추석", "2026-09-26": "추석 연휴",
+    "2026-10-03": "개천절", "2026-10-05": "대체공휴일", "2026-10-09": "한글날", "2026-12-25": "크리스마스",
+    "2027-01-01": "신정", "2027-02-05": "설날 연휴", "2027-02-06": "설날", "2027-02-07": "설날 연휴", "2027-02-08": "대체공휴일",
+    "2027-03-01": "삼일절", "2027-05-05": "어린이날", "2027-05-13": "부처님오신날",
+    "2027-06-06": "현충일", "2027-06-07": "대체공휴일",
+    "2027-08-15": "광복절", "2027-08-16": "대체공휴일",
+    "2027-09-14": "추석 연휴", "2027-09-15": "추석", "2027-09-16": "추석 연휴",
+    "2027-10-03": "개천절", "2027-10-04": "대체공휴일", "2027-10-09": "한글날", "2027-10-11": "대체공휴일",
+    "2027-12-25": "크리스마스", "2027-12-27": "대체공휴일"
+  };
+  const pad2 = n => String(n).padStart(2, "0");
+  const ymdUTC = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
+  function calYm() { if (!calCursor) calCursor = kst().ymd.slice(0, 7); return calCursor; }
+  function shiftMonth(ym, delta) {
+    const [y, m] = ym.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1 + delta, 1));
+    return dt.getUTCFullYear() + "-" + pad2(dt.getUTCMonth() + 1);
   }
+  function monthCells(ym) {
+    const [y, m] = ym.split("-").map(Number);
+    const firstDow = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+    const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const cells = [];
+    for (let i = 0; i < firstDow; i++) {
+      const dt = new Date(Date.UTC(y, m - 1, 1 - (firstDow - i)));
+      cells.push({ ymd: ymdUTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()), inMonth: false, date: dt.getUTCDate() });
+    }
+    for (let d = 1; d <= dim; d++) cells.push({ ymd: ymdUTC(y, m, d), inMonth: true, date: d });
+    while (cells.length % 7) {
+      const last = cells[cells.length - 1].ymd.split("-").map(Number);
+      const dt = new Date(Date.UTC(last[0], last[1] - 1, last[2] + 1));
+      cells.push({ ymd: ymdUTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()), inMonth: false, date: dt.getUTCDate() });
+    }
+    return cells;
+  }
+  function calendarCard() {
+    const ym = calYm(), [y, m] = ym.split("-").map(Number);
+    const today = kst().ymd, selected = calSelected || today;
+    const memos = S.calMemos || {};
+    const week = ["일", "월", "화", "수", "목", "금", "토"].map((w, i) => `<span class="cal-wh${i === 0 ? " sun" : i === 6 ? " sat" : ""}">${w}</span>`).join("");
+    const days = monthCells(ym).map(c => {
+      const dow = new Date(c.ymd + "T00:00:00+09:00").getDay();
+      const hol = HOLIDAYS[c.ymd];
+      const cls = [
+        "cal-day",
+        c.inMonth ? "" : "out",
+        c.ymd === today ? "today" : "",
+        c.ymd === selected ? "sel" : "",
+        dow === 0 || hol ? "sun" : dow === 6 ? "sat" : "",
+        memos[c.ymd] ? "has-memo" : ""
+      ].filter(Boolean).join(" ");
+      return `<button type="button" class="${cls}" data-act="calday" data-ymd="${c.ymd}" aria-label="${c.ymd}${hol ? " " + hol : ""}${memos[c.ymd] ? " 메모 있음" : ""}">
+        <span class="cal-n">${c.date}</span>${hol && c.inMonth ? `<span class="cal-hol">${esc(hol)}</span>` : ""}
+        ${memos[c.ymd] ? '<span class="cal-dot"></span>' : ""}</button>`;
+    }).join("");
+    const selLabel = selected.replace(/^(\d+)-(\d+)-(\d+)$/, "$1년 $2월 $3일");
+    const hol = HOLIDAYS[selected] ? ` · ${HOLIDAYS[selected]}` : "";
+    return `<section class="card routine-cal">
+      <div class="card-h">
+        <h2>${y}년 ${m}월</h2>
+        <div class="card-actions">
+          <button type="button" class="btn ghost sm" data-act="calprev" aria-label="이전 달">이전</button>
+          <button type="button" class="btn ghost sm" data-act="calnext" aria-label="다음 달">다음</button>
+        </div>
+      </div>
+      <div class="cal-week">${week}</div>
+      <div class="cal-grid">${days}</div>
+      <div class="cal-memo">
+        <label for="cal-memo-inp">${selLabel}${hol} 메모</label>
+        <input id="cal-memo-inp" class="inp" data-act="calmemo" data-ymd="${selected}" value="${esc(memos[selected] || "")}" maxlength="80" placeholder="짧은 메모 (이 브라우저에만 저장)">
+      </div>
+    </section>`;
+  }
+  function parseRoutineLine(line) {
+    const s = line.trim();
+    if (!s) return null;
+    const m = s.match(/^(평일|주말)\s+(\d{1,2}):(\d{2})\s+(.+)$/);
+    if (!m) return { error: true };
+    const h = +m[2], min = +m[3], title = m[4].trim();
+    if (h > 23 || min > 59 || !title) return { error: true };
+    return { kind: m[1] === "주말" ? "weekend" : "weekday", time: pad2(h) + ":" + pad2(min), title };
+  }
+  function routineToText() {
+    const lines = [];
+    listOf("routineWeekday").forEach(i => lines.push("평일 " + (i.time || "") + " " + (i.title || "")));
+    listOf("routineWeekend").forEach(i => lines.push("주말 " + (i.time || "") + " " + (i.title || "")));
+    return lines.join("\n");
+  }
+  function applyBulkRoutine(text, mode) {
+    const lines = String(text || "").split(/\r?\n/);
+    const add = { weekday: [], weekend: [] };
+    let ok = 0, skip = 0;
+    lines.forEach(line => {
+      const p = parseRoutineLine(line);
+      if (p == null) return;
+      if (p.error) { skip += 1; return; }
+      add[p.kind].push({ id: uid(), time: p.time, title: p.title });
+      ok += 1;
+    });
+    const replace = mode !== "add";
+    ["weekday", "weekend"].forEach(kind => {
+      if (!add[kind].length && replace && !String(text).includes(kind === "weekend" ? "주말" : "평일")) return;
+      const key = kind === "weekend" ? "routineWeekend" : "routineWeekday";
+      S[key] = replace ? add[kind] : S[key].concat(add[kind]);
+    });
+    return { ok, skip };
+  }
+  function bulkRoutineCard() {
+    return `<section class="card routine-bulk">
+      <div class="card-h"><h2>한 번에 입력</h2>
+        <button type="button" class="btn ghost sm" data-act="rcopy">현재 루틴 복사</button>
+      </div>
+      <p class="sub">한 줄에 <code>평일 07:00 기상</code> 또는 <code>주말 09:00 늦잠</code>처럼 적어 주세요. 일요일 알림이 오면 여기에 붙여 넣으면 돼요.</p>
+      <form data-form="routineBulk">
+        <textarea class="bulk-area" name="text" rows="6" placeholder="평일 07:00 기상&#10;주말 09:00 늦잠">${esc(bulkDraft)}</textarea>
+        <div class="bulk-actions">
+          <label class="bulk-opt"><input type="radio" name="mode" value="replace" checked> 기존 목록 교체</label>
+          <label class="bulk-opt"><input type="radio" name="mode" value="add"> 추가</label>
+          <button class="btn" type="submit">적용</button>
+        </div>
+      </form>
+      ${bulkMsg ? `<p class="info" style="margin-top:12px">${esc(bulkMsg)}</p>` : ""}
+    </section>`;
+  }
+  function routineBoard(full) {
+    return `<div class="stack">${calendarCard()}${bulkRoutineCard()}<div class="routine-split">${routinePane("weekday", "평일 루틴", { full })}${routinePane("weekend", "주말 루틴", { full })}</div></div>`;
+  }
+
 
   // ---- blog
   const STAT = ["대기", "진행중", "완료", "지연"];
@@ -256,6 +449,69 @@
       <div class="sub" style="margin-top:10px">새 탭에서 열려요. 지수는 각 사이트에서 확인하고, 대시보드에는 넣지 않아요.</div></section>`;
   }
 
+
+  // ---- market briefing
+  let marketCache = null, marketError = null, marketLoading = false;
+  const marketOpen = new Set();
+  function colorChg(text) {
+    return esc(text).replace(/([+-]\s*[\d,.]+(?:%|억|조)?)/g, m => {
+      const up = m.trim().charAt(0) === "+";
+      return `<span class="${up ? "chg-up" : "chg-down"}">${m}</span>`;
+    });
+  }
+  function formatUpdated(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return esc(iso);
+    const p = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(d);
+    const g = t => (p.find(x => x.type === t) || {}).value || "";
+    return `${g("year")}년 ${g("month")}월 ${g("day")}일 ${g("weekday")} ${g("hour")}:${g("minute")}`.replace("요일", "");
+  }
+  function loadMarket() {
+    if (marketLoading) return;
+    marketLoading = true;
+    fetch("data/market.json", { cache: "no-store" })
+      .then(r => { if (!r.ok) throw new Error("missing"); return r.json(); })
+      .then(data => { marketCache = data; marketError = null; })
+      .catch(() => { marketError = true; marketCache = null; })
+      .finally(() => { marketLoading = false; if (view === "market") render(); });
+  }
+  function marketView() {
+    if (!marketCache && !marketError && !marketLoading) loadMarket();
+    if (!marketCache && !marketError) {
+      return `<section class="card"><div class="card-h"><h2>시장 브리핑</h2></div><p class="sub">브리핑을 불러오는 중이에요.</p></section>`;
+    }
+    if (marketError || !marketCache) {
+      return `<section class="card"><div class="card-h"><h2>시장 브리핑</h2></div>
+        <p class="info">브리핑 파일을 아직 불러오지 못했어요. 잠시 후 다시 열어 보시거나, 저장소의 <code>data/market.json</code>이 있는지 확인해 주세요.</p></section>`;
+    }
+    const d = marketCache;
+    const sections = Array.isArray(d.sections) ? d.sections : [];
+    if (!marketOpen.size && sections.length) marketOpen.add(0);
+    const cards = sections.map((sec, i) => {
+      const open = marketOpen.has(i);
+      const items = (sec.items || []).map(it => `<li>${colorChg(it)}</li>`).join("");
+      const sources = (sec.sources || []).map(s => `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.label || s.url)}</a>`).join(" · ");
+      return `<section class="card market-acc${open ? " open" : ""}">
+        <button type="button" class="market-acc-h" data-act="mktog" data-i="${i}" aria-expanded="${open ? "true" : "false"}">
+          <h2>${esc(sec.title || "섹션")}</h2><span class="market-caret" aria-hidden="true"></span>
+        </button>
+        <div class="market-acc-b"${open ? "" : " hidden"}>
+          <ul class="market-items">${items || '<li class="sub">내용이 없어요.</li>'}</ul>
+          ${sources ? `<div class="market-src">출처 ${sources}</div>` : ""}
+        </div></section>`;
+    }).join("");
+    const updated = formatUpdated(d.updatedAt);
+    return `<div class="stack market-page">
+      <section class="card market-hero">
+        <div class="card-h"><h2>${esc(d.title || "시장 브리핑")}</h2></div>
+        ${updated ? `<div class="sub">마지막 업데이트 · ${updated} (Asia/Seoul)</div>` : `<div class="sub">마지막 업데이트 시각이 없어요.</div>`}
+      </section>
+      <div class="market-grid">${cards || '<section class="card"><p class="sub">표시할 섹션이 없어요.</p></section>'}</div>
+      ${d.disclaimer ? `<p class="info market-disc">${esc(d.disclaimer)}</p>` : ""}
+    </div>`;
+  }
+
   // ---- views
   const views = {
     home() {
@@ -274,7 +530,8 @@
     routine: () => routineBoard(true),
     blog: () => `<div class="stack">${blogToolsCard()}<div class="grid">${blogRevenueCard()}${sponsorCard()}</div></div>`,
     wedding: () => `<div class="stack">${weddingCountCard()}${todoCard("weddingTodo", "결혼 준비 체크리스트", "wedding", "weddingTodo", false)}</div>`,
-    move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${moveChecklistCard()}</div>`
+    move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${moveChecklistCard()}</div>`,
+    market: () => marketView()
   };
 
   // ---- render & events
@@ -282,13 +539,86 @@
   if (!views[view]) view = "home";
   function render() {
     header();
-    document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+    renderNav();
     document.getElementById("view").innerHTML = views[view]();
   }
+  let navIgnoreClick = false;
   document.getElementById("nav").addEventListener("click", e => {
-    const b = e.target.closest(".nav-item"); if (!b) return;
-    view = b.dataset.view; location.hash = view; render(); window.scrollTo(0, 0);
+    const pin = e.target.closest(".nav-pin");
+    if (pin) { e.preventDefault(); togglePin(pin.dataset.id); return; }
+    if (navIgnoreClick) { navIgnoreClick = false; e.preventDefault(); return; }
+    const b = e.target.closest(".nav-item, .nav-go"); if (!b) return;
+    const id = b.dataset.view; if (!id || !views[id]) return;
+    view = id; location.hash = view; render(); window.scrollTo(0, 0);
   });
+
+  // ---- nav drag (pointer events: mouse + touch)
+  (function setupNavDrag() {
+    const box = document.getElementById("nav-list");
+    if (!box) return;
+    let drag = null;
+    const isTouch = e => e.pointerType === "touch" || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    const horizontal = () => window.matchMedia("(max-width:760px)").matches;
+    const clearDrag = e => {
+      if (!drag || (e && drag.pointerId !== e.pointerId)) return;
+      if (drag.timer) clearTimeout(drag.timer);
+      if (drag.started && drag.el) {
+        drag.el.classList.remove("dragging");
+        box.classList.remove("is-dragging");
+        try { drag.el.releasePointerCapture(drag.pointerId); } catch (err) {}
+        save();
+        if (drag.moved) navIgnoreClick = true;
+      }
+      drag = null;
+    };
+    const begin = () => {
+      if (!drag || drag.started) return;
+      drag.started = true;
+      drag.el.classList.add("dragging");
+      box.classList.add("is-dragging");
+      try { drag.el.setPointerCapture(drag.pointerId); } catch (err) {}
+    };
+    box.addEventListener("pointerdown", e => {
+      if (e.button != null && e.button !== 0) return;
+      if (e.target.closest(".nav-pin")) return;
+      const item = e.target.closest(".nav-item");
+      if (!item || item.classList.contains("pinned")) return;
+      const id = item.dataset.id;
+      if (!S.navOrder.includes(id)) return;
+      drag = { id, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, el: item, started: false, moved: false, timer: null };
+      if (isTouch(e)) drag.timer = setTimeout(begin, 320);
+    });
+    box.addEventListener("pointermove", e => {
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY, dist = Math.hypot(dx, dy);
+      if (!drag.started) {
+        if (drag.timer && dist > 10) { clearTimeout(drag.timer); drag = null; return; }
+        if (!drag.timer && dist > 5) begin();
+        else return;
+      }
+      e.preventDefault();
+      const unpinned = S.navOrder.slice();
+      const point = horizontal() ? e.clientX : e.clientY;
+      let target = unpinned.length - 1;
+      for (let i = 0; i < unpinned.length; i++) {
+        const el = box.querySelector('.nav-item[data-id="' + CSS.escape(unpinned[i]) + '"]');
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        const mid = horizontal() ? r.left + r.width / 2 : r.top + r.height / 2;
+        if (point < mid) { target = i; break; }
+      }
+      const from = unpinned.indexOf(drag.id);
+      if (from < 0 || from === target) return;
+      unpinned.splice(from, 1);
+      unpinned.splice(target, 0, drag.id);
+      S.navOrder = unpinned;
+      drag.moved = true;
+      applyNavDom();
+    });
+    box.addEventListener("pointerup", clearDrag);
+    box.addEventListener("pointercancel", clearDrag);
+    box.addEventListener("lostpointercapture", e => { if (drag && drag.started) clearDrag(e); });
+  })();
   const find = (arr, id) => arr.find(x => x.id === id);
   const root = document.getElementById("view");
   root.addEventListener("change", e => {
@@ -306,6 +636,12 @@
     else if (a === "tdue") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.due = t.value.trim(); }
     else if (a === "ttip") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.tip = t.value.trim(); }
     else if (a === "bname") { const v = t.value.trim(); if (v) S.blogName = v; }
+    else if (a === "calmemo") {
+      if (!S.calMemos) S.calMemos = {};
+      const ymd = t.dataset.ymd, v = t.value.trim().slice(0, 80);
+      if (v) S.calMemos[ymd] = v; else delete S.calMemos[ymd];
+      calSelected = ymd;
+    }
     else return;
     save(); render();
   });
@@ -320,7 +656,18 @@
   root.addEventListener("click", e => {
     const t = e.target.closest("[data-act]"); if (!t) return;
     const a = t.dataset.act, id = t.dataset.id;
-    if (a === "editsec") {
+    if (a === "calprev") { calCursor = shiftMonth(calYm(), -1); calSelected = null; }
+    else if (a === "calnext") { calCursor = shiftMonth(calYm(), 1); calSelected = null; }
+    else if (a === "calday") { calSelected = t.dataset.ymd; }
+    else if (a === "rcopy") {
+      bulkDraft = routineToText();
+      bulkMsg = bulkDraft ? "현재 루틴을 입력칸에 넣었어요. 필요하면 복사해서 붙여 쓰세요." : "아직 복사할 루틴이 없어요.";
+      if (bulkDraft && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(bulkDraft).catch(() => {});
+    }
+    else if (a === "mktog") {
+      const i = +t.dataset.i;
+      if (marketOpen.has(i)) marketOpen.delete(i); else marketOpen.add(i);
+    } else if (a === "editsec") {
       const sec = t.dataset.sec;
       if (editAll) { editAll = false; editSec[sec] = false; }
       else editSec[sec] = !editSec[sec];
@@ -345,6 +692,11 @@
     else if (n === "move") S.moveTodo.push({ id: uid(), title: v.title.trim(), tip: (v.tip || "").trim(), due: (v.due || "").trim(), done: false });
     else if (n === "weddingMeta") { S.wedding.date = v.date; S.wedding.time = v.time; S.wedding.venue = (v.venue || "").trim(); }
     else if (n === "moveMeta") { S.moveIn.date = v.date; S.moveIn.note = (v.note || "").trim(); S.moveIn.place = (v.place || "").trim(); }
+    else if (n === "routineBulk") {
+      const res = applyBulkRoutine(v.text || "", v.mode || "replace");
+      bulkDraft = v.text || "";
+      bulkMsg = res.ok || res.skip ? `${res.ok}줄을 적용했고, ${res.skip}줄은 형식이 맞지 않아 건너뛰었어요.` : "적용할 줄을 찾지 못했어요. 평일 또는 주말로 시작해 주세요.";
+    }
     else return;
     save(); render();
   });

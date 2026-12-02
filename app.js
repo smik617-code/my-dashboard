@@ -4,9 +4,19 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const uid = () => "x" + Math.random().toString(36).slice(2, 9);
-  const DEFAULT = () => ({ routine: clone(D.routine), checks: {}, revenue: clone(D.revenue), sponsors: clone(D.sponsors), weddingTodo: clone(D.weddingTodo), moveTodo: clone(D.moveTodo) });
+  const DEFAULT = () => ({ routine: clone(D.routine), checks: {}, revenue: clone(D.revenue), sponsors: clone(D.sponsors), weddingTodo: clone(D.weddingTodo), moveTodo: clone(D.moveTodo), moveSavePct: 0, moveBalancePct: 0 });
+  const clampPct = v => Math.min(100, Math.max(0, Math.round(Number(v) || 0)));
+  const LEGACY_MOVE = new Set(["h1", "h2", "h3", "h4"]);
+  function migrate(state) {
+    const items = Array.isArray(state.moveTodo) ? state.moveTodo : [];
+    const onlyLegacy = items.length > 0 && items.every(i => LEGACY_MOVE.has(i.id));
+    if (onlyLegacy || items.length === 0) state.moveTodo = clone(D.moveTodo);
+    state.moveSavePct = clampPct(state.moveSavePct);
+    state.moveBalancePct = clampPct(state.moveBalancePct);
+    return state;
+  }
   let S;
-  try { S = Object.assign(DEFAULT(), JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = DEFAULT(); }
+  try { S = migrate(Object.assign(DEFAULT(), JSON.parse(localStorage.getItem(KEY) || "{}"))); } catch (e) { S = DEFAULT(); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
   // ---- KST date helpers
@@ -100,11 +110,57 @@
       <div class="info">${n > 0 ? `결혼식까지 ${n}일 남았어요 (약 ${Math.floor(n / 7)}주).` : n === 0 ? "오늘이 결혼식이에요! 🎉" : "결혼을 축하해요! 🎉"}</div></section>`;
   }
   function moveCountCard() {
-    const m = D.moveIn, n = daysLeft(m.date);
-    return `<section class="card"><div class="card-h"><h2>입주 D-day</h2><span class="pill-tag">대략</span></div>
+    const m = D.moveIn, n = daysLeft(m.date), pct = clampPct(S.moveBalancePct);
+    const months = n > 0 ? `기준일(${m.date.replace(/-/g, ".")})까지 약 ${Math.round(n / 30.4)}개월 남았어요.` : n === 0 ? "오늘이 입주 기준일이에요." : "입주 기준일을 지났어요.";
+    return `<section class="card move-hero">
+      <div class="card-h"><h2>입주까지</h2><span class="pill-tag">대략</span></div>
       <div class="big">${dday(m.date)}</div>
       <div class="sub" style="margin-top:6px">${esc(m.note)}</div>
-      <div class="info">${esc(m.place)}${n > 0 ? `<br>기준일(${m.date.replace(/-/g, ".")})까지 약 ${Math.round(n / 30.4)}개월 남았어요.` : ""}</div></section>`;
+      <div class="progress-label"><span>잔금 준비 진행률</span><strong id="balance-pct-label">${pct}%</strong></div>
+      <div class="bar"><i id="balance-pct-bar" style="width:${pct}%"></i></div>
+      <p class="tagline">오늘도 우리 집에 한 걸음 가까이</p>
+      <div class="info">${esc(m.place)}<br>${months}</div></section>`;
+  }
+  function pctCard(key, title) {
+    const pct = clampPct(S[key]);
+    return `<section class="card pct-card" data-pct-key="${key}">
+      <div class="card-h"><h2>${esc(title)}</h2></div>
+      <div class="big"><span data-pct-num="${key}">${pct}</span><small>%</small></div>
+      <div class="bar"><i data-pct-bar="${key}" style="width:${pct}%"></i></div>
+      <div class="pct-row">
+        <input class="pct-slider" type="range" min="0" max="100" step="1" value="${pct}" data-act="mpct" data-key="${key}" aria-label="${esc(title)}">
+        <input class="inp pct-num" type="number" min="0" max="100" step="1" value="${pct}" data-act="mpct" data-key="${key}" aria-label="${esc(title)} 숫자">
+      </div>
+      <div class="sub">진행률만 이 브라우저에 저장돼요. 금액은 넣지 마세요.</div></section>`;
+  }
+  function moveChecklistCard() {
+    const arr = S.moveTodo, done = arr.filter(i => i.done).length;
+    const rows = arr.slice().sort((a, b) => (a.due || "9").localeCompare(b.due || "9")).map(i => `<li>
+      <input type="checkbox" class="chk" data-act="tchk" data-list="moveTodo" data-id="${i.id}" ${i.done ? "checked" : ""}>
+      <span class="t ${i.done ? "done" : ""}">${esc(i.title)}${i.tip ? `<div class="sub">${esc(i.tip)}</div>` : ""}</span>
+      <span class="sub due">${esc((i.due || "").replace(/-/g, "."))}</span>
+      <button class="x" data-act="tdel" data-list="moveTodo" data-id="${i.id}" title="삭제">✕</button></li>`).join("");
+    const url = D.cheongyakUrl || "https://cheongyak-after.smik617.chatgpt.site/";
+    return `<section class="card"><div class="card-h"><h2>옵션 · 입주 준비 체크리스트</h2><span class="pill-tag">${done} / ${arr.length} 완료</span></div>
+      <div class="bar"><i style="width:${arr.length ? Math.round(done / arr.length * 100) : 0}%"></i></div>
+      <p class="sub" style="margin:8px 0 0">항목 이름은 청약당첨된 후 사이트의 옵션·입주 준비 목록을 참고했어요. 금액은 넣지 않았어요.</p>
+      <ul class="list" style="margin-top:8px">${rows || '<li class="sub">항목을 추가해 보세요.</li>'}</ul>
+      <form class="row-add" data-form="move"><input class="inp grow" name="title" placeholder="할 일 추가" required><input class="inp" name="due" placeholder="기한 (예: 2028-05)" style="width:170px"><button class="btn">추가</button></form>
+      <div class="move-actions">
+        <a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">청약당첨된 후 사이트 열기</a>
+      </div>
+      <div class="info">잔금 목표액·저축액 같은 금액은 공개 주소에 넣지 않아요. 금액은 청약당첨된 후 사이트에서 관리해 주세요.</div></section>`;
+  }
+  function syncPctUI(key, pct) {
+    document.querySelectorAll(`[data-pct-num="${key}"]`).forEach(el => { el.textContent = pct; });
+    document.querySelectorAll(`[data-pct-bar="${key}"]`).forEach(el => { el.style.width = pct + "%"; });
+    document.querySelectorAll(`[data-act="mpct"][data-key="${key}"]`).forEach(el => { if (el !== document.activeElement) el.value = pct; });
+    if (key === "moveBalancePct") {
+      const lab = document.getElementById("balance-pct-label");
+      const bar = document.getElementById("balance-pct-bar");
+      if (lab) lab.textContent = pct + "%";
+      if (bar) bar.style.width = pct + "%";
+    }
   }
 
   // ---- views
@@ -123,7 +179,7 @@
     routine: () => `<div class="stack">${routineCard(true)}</div>`,
     blog: () => `<div class="grid">${blogRevenueCard()}${sponsorCard()}</div>`,
     wedding: () => `<div class="stack">${weddingCountCard()}${todoCard("weddingTodo", "결혼 준비 체크리스트", "wedding")}</div>`,
-    move: () => `<div class="stack">${moveCountCard()}${todoCard("moveTodo", "입주 · 부동산 일정", "move")}</div>`
+    move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${moveChecklistCard()}</div>`
   };
 
   // ---- render & events
@@ -142,11 +198,20 @@
   const root = document.getElementById("view");
   root.addEventListener("change", e => {
     const t = e.target, a = t.dataset.act; if (!a) return;
+    if (a === "mpct") return;
     if (a === "rchk") todayChecks()[t.dataset.id] = t.checked;
     else if (a === "tchk") find(S[t.dataset.list], t.dataset.id).done = t.checked;
     else if (a === "rtitle") { const v = t.value.trim(); if (v) find(S.routine, t.dataset.id).title = v; }
     else if (a === "ramt") find(S.revenue, t.dataset.id).amount = Math.max(0, +t.value || 0);
     save(); render();
+  });
+  root.addEventListener("input", e => {
+    const t = e.target, a = t.dataset.act;
+    if (a !== "mpct") return;
+    const key = t.dataset.key, pct = clampPct(t.value);
+    S[key] = pct;
+    save();
+    syncPctUI(key, pct);
   });
   root.addEventListener("click", e => {
     const t = e.target.closest("[data-act]"); if (!t) return;

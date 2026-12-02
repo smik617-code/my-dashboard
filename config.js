@@ -1,5 +1,5 @@
 // ✏️ 기본 데이터입니다. 화면에서 수정한 내용은 이 브라우저(localStorage)에만 저장돼요.
-// 아래 항목은 모두 "예시" 데이터예요. 화면에서 지우고 내 것으로 바꿔 쓰세요.
+// 루틴·수익·협찬·결혼 할 일은 예시 데이터예요. 입주 체크리스트 항목 이름은 청약 사이트 목록을 참고했고, 금액은 넣지 않았어요.
 window.DASHBOARD_CONFIG = {
   owner: "승미",
   blogName: "집순미의 우리집 이야기",
@@ -35,10 +35,19 @@ window.DASHBOARD_CONFIG = {
     { id: "w4", title: "(예시) 혼주 한복 · 예복 준비", due: "2027-02-14", done: false },
     { id: "w5", title: "(예시) 식전 영상 · 축가 정하기", due: "2027-02-28", done: false }
   ],
+  // 청약당첨된 후 사이트의 옵션·입주 준비 항목. 금액은 넣지 않음.
+  cheongyakUrl: "https://cheongyak-after.smik617.chatgpt.site/",
   moveTodo: [
-    { id: "h1", title: "(예시) 입주 일정 공지 확인", due: "2028-03", done: false },
-    { id: "h2", title: "(예시) 이사업체 견적 비교", due: "2028-05", done: false },
-    { id: "h3", title: "(예시) 인터넷 · 가전 설치 예약", due: "2028-06", done: false },
-    { id: "h4", title: "(예시) 전입신고 · 주소 변경", due: "2028-07", done: false }
+    { id: "opt-aircon", title: "시스템에어컨 11-1", tip: "기본형", due: "2027-06", done: false },
+    { id: "opt-kitchen", title: "주방가전 4-1 · 인덕션 3구(블랙)", tip: "3구 인덕션 블랙", due: "2027-06", done: false },
+    { id: "opt-dressing", title: "가구 5-1 · 침실1 드레스룸", tip: "드레스룸 도어+선반+입식 화장대", due: "2027-06", done: false },
+    { id: "opt-living", title: "인테리어 9-1 · 거실특화1", tip: "거실 벽체 스톤패널", due: "2027-06", done: false },
+    { id: "opt-bathroom", title: "욕실자재 1안 · 욕실 포세린 벽타일", tip: "욕실 포세린 벽타일 600각 · 무상 제공", due: "2027-06", done: false },
+    { id: "opt-flooring", title: "바닥재 1안 · 기능성 륨카펫", tip: "기능성 륨카펫 · 무상 제공", due: "2027-06", done: false },
+    { id: "opt-inspection", title: "입주절차 · 사전점검 일정 확인", tip: "LH가 안내하는 사전점검일을 확인해요.", due: "2028-05", done: false },
+    { id: "prep-loan", title: "잔금 대출 상담", due: "2028-03", done: false },
+    { id: "prep-move", title: "이사업체 견적 비교", due: "2028-05", done: false },
+    { id: "prep-install", title: "인터넷 · 가전 설치 예약", due: "2028-06", done: false },
+    { id: "prep-reg", title: "전입신고 · 주소 변경", due: "2028-07", done: false }
   ]
 };

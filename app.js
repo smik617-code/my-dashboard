@@ -389,6 +389,19 @@
       render();
     }
   });
+
+  const dowooBtn = document.getElementById("dowoo-btn");
+  const dowooTip = document.getElementById("dowoo-tip");
+  if (dowooBtn && D.dowooUrl) dowooBtn.setAttribute("href", D.dowooUrl);
+  if (dowooBtn && dowooTip) {
+    let tipTimer;
+    dowooBtn.addEventListener("click", () => {
+      dowooTip.classList.add("show");
+      clearTimeout(tipTimer);
+      tipTimer = setTimeout(() => dowooTip.classList.remove("show"), 5000);
+    });
+  }
+
   render();
   setInterval(() => {
     const el = document.activeElement;

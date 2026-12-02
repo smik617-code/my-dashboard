@@ -150,3 +150,14 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
 @media (max-width:420px){
   .home-sum{grid-template-columns:1fr}
 }
+
+.dowoo-fab{position:fixed;right:24px;bottom:24px;z-index:30;display:flex;align-items:flex-end;gap:10px;pointer-events:none}
+.dowoo-btn{pointer-events:auto;width:64px;height:64px;border-radius:50%;background:var(--accent);color:#2A2413;font-weight:800;font-size:13px;letter-spacing:-.02em;display:grid;place-items:center;text-decoration:none;box-shadow:0 8px 24px rgba(120,90,10,.22);transition:transform .15s,background .15s}
+.dowoo-btn:hover{background:var(--accent-d);transform:translateY(-2px)}
+.dowoo-tip{pointer-events:none;margin:0 0 8px;background:#2A2413;color:#fff;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:13px;font-weight:700;line-height:1.35;max-width:200px;box-shadow:var(--shadow);opacity:0;transform:translateY(6px);transition:opacity .2s,transform .2s;white-space:normal}
+.dowoo-fab:hover .dowoo-tip,.dowoo-tip.show{opacity:1;transform:none}
+@media (max-width:760px){
+  .dowoo-fab{right:14px;bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+  .dowoo-btn{width:56px;height:56px;font-size:12px}
+  .dowoo-tip{max-width:160px;font-size:12px}
+}

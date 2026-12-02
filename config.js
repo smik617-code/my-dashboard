@@ -34,6 +34,7 @@ window.DASHBOARD_CONFIG = {
   ],
   // 청약당첨된 후 사이트의 옵션·입주 준비 항목. 금액은 넣지 않음.
   cheongyakUrl: "https://cheongyak-after.smik617.chatgpt.site/",
+  dowooUrl: "grokbot://app/v1/agent?id=a109ad6e-6303-4be7-84d4-fbef73552144",
   moveTodo: [
     { id: "opt-aircon", title: "시스템에어컨 11-1", tip: "기본형", due: "2027-06", done: false },
     { id: "opt-kitchen", title: "주방가전 4-1 · 인덕션 3구(블랙)", tip: "3구 인덕션 블랙", due: "2027-06", done: false },

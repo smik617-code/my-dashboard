@@ -309,11 +309,11 @@
   }
 
   function parseRoutineLine(line) {
-    const s = line.trim();
+    const s = String(line).normalize("NFKC").replace(/[\u200B-\u200D\uFEFF\u00A0]/g, " ").replace(/[\s]+/g, " ").trim();
     if (!s) return null;
-    const m = s.match(/^(평일|주말)\s+(\d{1,2}):(\d{2})\s+(.+)$/);
+    const m = s.match(/^[\[(]?(평일|주말)[\])]?[\s:,\-]*(\d{1,2})\s*[:：.]\s*(\d{2})\s*[\s,\-]*(.+)$/);
     if (!m) return { error: true };
-    const h = +m[2], min = +m[3], title = m[4].trim();
+    const h = +m[2], min = +(m[3] || 0), title = m[4].trim();
     if (h > 23 || min > 59 || !title) return { error: true };
     return { kind: m[1] === "주말" ? "weekend" : "weekday", time: pad2(h) + ":" + pad2(min), title };
   }

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>승미의 대시보드</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <nav class="side" id="nav" aria-label="메뉴">
+    <div class="brand"><span class="logo">☀</span><span class="brand-t">승미의<br>대시보드</span></div>
+    <button class="nav-item active" data-view="home"><span class="ic">🏠</span><span class="lb">홈</span></button>
+    <button class="nav-item" data-view="routine"><span class="ic">⏰</span><span class="lb">하루 루틴</span></button>
+    <button class="nav-item" data-view="blog"><span class="ic">📝</span><span class="lb">블로그</span></button>
+    <button class="nav-item" data-view="wedding"><span class="ic">💍</span><span class="lb">결혼 준비</span></button>
+    <button class="nav-item" data-view="move"><span class="ic">🏡</span><span class="lb">입주 일정</span></button>
+  </nav>
+  <main class="main">
+    <header class="top card">
+      <div>
+        <div class="date" id="date"></div>
+        <h1 id="greet"></h1>
+      </div>
+      <button class="btn ghost" id="reset" title="이 브라우저에 저장된 내용을 처음 상태로 되돌려요">처음으로 초기화</button>
+    </header>
+    <div id="view"></div>
+    <p class="foot">입력한 내용은 이 브라우저에만 저장돼요. 다른 기기와는 공유되지 않아요. · 표시된 (예시) 항목은 샘플 데이터예요.</p>
+  </main>
+</div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

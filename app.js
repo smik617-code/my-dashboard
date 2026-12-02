@@ -391,14 +391,41 @@
   });
 
   const dowooBtn = document.getElementById("dowoo-btn");
-  const dowooTip = document.getElementById("dowoo-tip");
-  if (dowooBtn && D.dowooUrl) dowooBtn.setAttribute("href", D.dowooUrl);
-  if (dowooBtn && dowooTip) {
-    let tipTimer;
-    dowooBtn.addEventListener("click", () => {
-      dowooTip.classList.add("show");
-      clearTimeout(tipTimer);
-      tipTimer = setTimeout(() => dowooTip.classList.remove("show"), 5000);
+  const dowooPanel = document.getElementById("dowoo-panel");
+  const dowooForm = document.getElementById("dowoo-form");
+  const dowooText = document.getElementById("dowoo-text");
+  const dowooOpen = document.getElementById("dowoo-open");
+  const dowooAgentUrl = D.dowooUrl || (D.dowooId ? "grokbot://app/v1/agent?id=" + encodeURIComponent(D.dowooId) : "");
+  const dowooPromptUrl = text => {
+    const id = D.dowooId || "";
+    const cleaned = String(text || "").replace(/\r?\n/g, " ").trim().slice(0, 1000);
+    return "grokbot://app/v1/prompt?id=" + encodeURIComponent(id) + "&text=" + encodeURIComponent(cleaned);
+  };
+  const setDowooOpen = open => {
+    if (!dowooPanel || !dowooBtn) return;
+    dowooPanel.hidden = !open;
+    dowooBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && dowooText) setTimeout(() => dowooText.focus(), 0);
+  };
+  if (dowooOpen && dowooAgentUrl) dowooOpen.setAttribute("href", dowooAgentUrl);
+  if (dowooBtn && dowooPanel) {
+    dowooBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      setDowooOpen(dowooPanel.hidden);
+    });
+    document.addEventListener("click", e => {
+      if (!dowooPanel.hidden && !e.target.closest("#dowoo-fab")) setDowooOpen(false);
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !dowooPanel.hidden) setDowooOpen(false);
+    });
+  }
+  if (dowooForm) {
+    dowooForm.addEventListener("submit", e => {
+      e.preventDefault();
+      const cleaned = (dowooText && dowooText.value || "").replace(/\r?\n/g, " ").trim().slice(0, 1000);
+      if (!cleaned) { if (dowooText) dowooText.focus(); return; }
+      window.location.href = dowooPromptUrl(cleaned);
     });
   }
 

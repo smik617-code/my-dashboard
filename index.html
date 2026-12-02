@@ -38,8 +38,18 @@
   </main>
 </div>
 <div class="dowoo-fab" id="dowoo-fab">
-  <p class="dowoo-tip" id="dowoo-tip" role="status">그록봇 앱에서 Dowoo를 열어 주세요</p>
-  <a class="dowoo-btn" id="dowoo-btn" href="grokbot://app/v1/agent?id=a109ad6e-6303-4be7-84d4-fbef73552144" aria-label="그록봇 앱에서 Dowoo 열기">Dowoo</a>
+  <div class="dowoo-panel" id="dowoo-panel" hidden>
+    <form id="dowoo-form">
+      <label class="dowoo-label" for="dowoo-text">Dowoo에게 보내기</label>
+      <textarea id="dowoo-text" name="text" rows="3" maxlength="1000" placeholder="하고 싶은 말을 적어 주세요" required></textarea>
+      <p class="dowoo-help">그록봇 앱이 열리면 메시지 칸에 들어가요. 보내기는 앱에서 직접 눌러 주세요.</p>
+      <div class="dowoo-panel-actions">
+        <a class="btn ghost sm" id="dowoo-open" href="grokbot://app/v1/agent?id=a109ad6e-6303-4be7-84d4-fbef73552144">앱 열기</a>
+        <button class="btn sm" type="submit">보내기</button>
+      </div>
+    </form>
+  </div>
+  <button class="dowoo-btn" id="dowoo-btn" type="button" aria-expanded="false" aria-controls="dowoo-panel" aria-label="Dowoo에게 메시지 쓰기">Dowoo</button>
 </div>
 <script src="config.js"></script>
 <script src="app.js"></script>

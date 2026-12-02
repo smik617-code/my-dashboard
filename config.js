@@ -3,6 +3,10 @@
 window.DASHBOARD_CONFIG = {
   owner: "승미",
   blogName: "집순미의 우리집 이야기",
+  blogTools: [
+    { name: "판다랭크", url: "https://pandarank.net/" },
+    { name: "블로랭크", url: "https://blnk.kr/naver-blog-tools" }
+  ],
   wedding: { date: "2027-03-27", time: "12:20", venue: "동탄 아르떼벨라" },
   moveIn: { date: "2028-07-01", note: "2028년 7월경 입주 예정 (대략적인 날짜)", place: "화성동탄2 C14블록 동탄역 e편한세상 어반원 · 6년 분양전환 공공임대" },
   routine: [

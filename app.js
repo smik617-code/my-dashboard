@@ -163,6 +163,18 @@
     }
   }
 
+
+  function blogToolsCard() {
+    const tools = Array.isArray(D.blogTools) ? D.blogTools : [];
+    const buttons = tools.map(tool =>
+      `<a class="btn ghost" href="${esc(tool.url)}" target="_blank" rel="noopener noreferrer">${esc(tool.name)}</a>`
+    ).join("");
+    if (!buttons) return "";
+    return `<section class="card"><div class="card-h"><h2>블로그 분석 바로가기</h2></div>
+      <div class="move-actions">${buttons}</div>
+      <div class="sub" style="margin-top:10px">새 탭에서 열려요. 지수는 각 사이트에서 확인하고, 대시보드에는 넣지 않아요.</div></section>`;
+  }
+
   // ---- views
   const views = {
     home() {
@@ -177,7 +189,7 @@
       </div><div class="grid" style="margin-top:20px">${routineCard(false)}${todoCard("weddingTodo", "결혼 준비 체크리스트", "wedding")}</div>`;
     },
     routine: () => `<div class="stack">${routineCard(true)}</div>`,
-    blog: () => `<div class="grid">${blogRevenueCard()}${sponsorCard()}</div>`,
+    blog: () => `<div class="stack">${blogToolsCard()}<div class="grid">${blogRevenueCard()}${sponsorCard()}</div></div>`,
     wedding: () => `<div class="stack">${weddingCountCard()}${todoCard("weddingTodo", "결혼 준비 체크리스트", "wedding")}</div>`,
     move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${moveChecklistCard()}</div>`
   };

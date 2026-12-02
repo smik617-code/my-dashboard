@@ -81,6 +81,35 @@
   });
   const clampPct = v => Math.min(100, Math.max(0, Math.round(Number(v) || 0)));
   const LEGACY_MOVE = new Set(["h1", "h2", "h3", "h4"]);
+
+  function normalizeCalMemos(src) {
+    const out = {};
+    if (!src || typeof src !== "object" || Array.isArray(src)) return out;
+    Object.keys(src).forEach(ymd => {
+      const items = [];
+      const push = (id, text) => {
+        const v = String(text || "").trim().slice(0, 80);
+        if (v) items.push({ id: id || uid(), text: v });
+      };
+      const raw = src[ymd];
+      if (Array.isArray(raw)) raw.forEach(x => {
+        if (typeof x === "string") push("", x);
+        else if (x && typeof x === "object") push(x.id, x.text || x.title);
+      });
+      else if (typeof raw === "string") push("", raw);
+      if (items.length) out[ymd] = items;
+    });
+    return out;
+  }
+  function memoItems(ymd) {
+    const raw = (S.calMemos || {})[ymd];
+    return Array.isArray(raw) ? raw.slice() : [];
+  }
+  function setMemoItems(ymd, items) {
+    if (!S.calMemos) S.calMemos = {};
+    if (items && items.length) S.calMemos[ymd] = items;
+    else delete S.calMemos[ymd];
+  }
   function migrate(state, raw) {
     const fromOld = raw && !raw.routineSplit && !Array.isArray(raw.routineWeekday) && !Array.isArray(raw.routineWeekend);
     if (fromOld && Array.isArray(raw.routine)) {
@@ -99,7 +128,7 @@
     if (!state.wedding || !state.wedding.date) state.wedding = clone(D.wedding);
     if (!state.moveIn || !state.moveIn.date) state.moveIn = clone(D.moveIn);
     if (!state.blogName) state.blogName = D.blogName;
-    if (!state.calMemos || typeof state.calMemos !== "object" || Array.isArray(state.calMemos)) state.calMemos = {};
+    state.calMemos = normalizeCalMemos(state.calMemos);
     syncNav(state);
     return state;
   }
@@ -232,41 +261,53 @@
   function calendarCard() {
     const ym = calYm(), [y, m] = ym.split("-").map(Number);
     const today = kst().ymd, selected = calSelected || today;
-    const memos = S.calMemos || {};
+    const on = isEdit("cal");
     const week = ["일", "월", "화", "수", "목", "금", "토"].map((w, i) => `<span class="cal-wh${i === 0 ? " sun" : i === 6 ? " sat" : ""}">${w}</span>`).join("");
     const days = monthCells(ym).map(c => {
       const dow = new Date(c.ymd + "T00:00:00+09:00").getDay();
       const hol = HOLIDAYS[c.ymd];
+      const has = memoItems(c.ymd).length > 0;
       const cls = [
         "cal-day",
         c.inMonth ? "" : "out",
         c.ymd === today ? "today" : "",
         c.ymd === selected ? "sel" : "",
         dow === 0 || hol ? "sun" : dow === 6 ? "sat" : "",
-        memos[c.ymd] ? "has-memo" : ""
+        has ? "has-memo" : ""
       ].filter(Boolean).join(" ");
-      return `<button type="button" class="${cls}" data-act="calday" data-ymd="${c.ymd}" aria-label="${c.ymd}${hol ? " " + hol : ""}${memos[c.ymd] ? " 메모 있음" : ""}">
+      return `<button type="button" class="${cls}" data-act="calday" data-ymd="${c.ymd}" aria-label="${c.ymd}${hol ? " " + hol : ""}${has ? " 메모 있음" : ""}">
         <span class="cal-n">${c.date}</span>${hol && c.inMonth ? `<span class="cal-hol">${esc(hol)}</span>` : ""}
-        ${memos[c.ymd] ? '<span class="cal-dot"></span>' : ""}</button>`;
+        ${has ? '<span class="cal-dot" aria-hidden="true"></span>' : ""}</button>`;
     }).join("");
     const selLabel = selected.replace(/^(\d+)-(\d+)-(\d+)$/, "$1년 $2월 $3일");
     const hol = HOLIDAYS[selected] ? ` · ${HOLIDAYS[selected]}` : "";
+    const items = memoItems(selected);
+    const list = items.map(i => `<li>
+      ${on ? `<input class="inp edit-inline" data-act="calmemoedit" data-ymd="${selected}" data-id="${esc(i.id)}" value="${esc(i.text)}" maxlength="80">
+        <button class="x" type="button" data-act="calmemodel" data-ymd="${selected}" data-id="${esc(i.id)}" title="삭제">✕</button>`
+        : `<span class="t">${esc(i.text)}</span>`}
+    </li>`).join("") || '<li class="sub">이 날짜에 적어 둔 일정이 없어요.</li>';
     return `<section class="card routine-cal">
       <div class="card-h">
         <h2>${y}년 ${m}월</h2>
         <div class="card-actions">
+          <a class="btn ghost sm" href="https://timetreeapp.com/" target="_blank" rel="noopener noreferrer">타임트리 열기</a>
           <button type="button" class="btn ghost sm" data-act="calprev" aria-label="이전 달">이전</button>
           <button type="button" class="btn ghost sm" data-act="calnext" aria-label="다음 달">다음</button>
+          ${editBtn("cal")}
         </div>
       </div>
       <div class="cal-week">${week}</div>
       <div class="cal-grid">${days}</div>
       <div class="cal-memo">
-        <label for="cal-memo-inp">${selLabel}${hol} 메모</label>
-        <input id="cal-memo-inp" class="inp" data-act="calmemo" data-ymd="${selected}" value="${esc(memos[selected] || "")}" maxlength="80" placeholder="짧은 메모 (이 브라우저에만 저장)">
+        <div class="cal-memo-h"><strong>${selLabel}${hol} 일정 메모</strong></div>
+        <p class="sub">타임트리 일정을 여기에 적어 두면 해당 날짜에 점이 표시돼요. 자동 연동은 되지 않으며, 이 브라우저에만 저장돼요.</p>
+        <ul class="list cal-memo-list">${list}</ul>
+        ${on ? `<form class="row-add" data-form="calmemo" data-ymd="${selected}"><input class="inp grow" name="title" maxlength="80" placeholder="일정 메모 추가 (예: 14:00 미팅)" required><button class="btn" type="submit">추가</button></form>` : ""}
       </div>
     </section>`;
   }
+
   function parseRoutineLine(line) {
     const s = line.trim();
     if (!s) return null;
@@ -636,10 +677,12 @@
     else if (a === "tdue") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.due = t.value.trim(); }
     else if (a === "ttip") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.tip = t.value.trim(); }
     else if (a === "bname") { const v = t.value.trim(); if (v) S.blogName = v; }
-    else if (a === "calmemo") {
-      if (!S.calMemos) S.calMemos = {};
+    else if (a === "calmemoedit") {
       const ymd = t.dataset.ymd, v = t.value.trim().slice(0, 80);
-      if (v) S.calMemos[ymd] = v; else delete S.calMemos[ymd];
+      const items = memoItems(ymd);
+      const item = items.find(x => x.id === t.dataset.id);
+      if (item) { if (v) item.text = v; else items.splice(items.indexOf(item), 1); }
+      setMemoItems(ymd, items);
       calSelected = ymd;
     }
     else return;
@@ -659,6 +702,11 @@
     if (a === "calprev") { calCursor = shiftMonth(calYm(), -1); calSelected = null; }
     else if (a === "calnext") { calCursor = shiftMonth(calYm(), 1); calSelected = null; }
     else if (a === "calday") { calSelected = t.dataset.ymd; }
+    else if (a === "calmemodel") {
+      const ymd = t.dataset.ymd;
+      setMemoItems(ymd, memoItems(ymd).filter(x => x.id !== t.dataset.id));
+      calSelected = ymd;
+    }
     else if (a === "rcopy") {
       bulkDraft = routineToText();
       bulkMsg = bulkDraft ? "현재 루틴을 입력칸에 넣었어요. 필요하면 복사해서 붙여 쓰세요." : "아직 복사할 루틴이 없어요.";
@@ -692,6 +740,14 @@
     else if (n === "move") S.moveTodo.push({ id: uid(), title: v.title.trim(), tip: (v.tip || "").trim(), due: (v.due || "").trim(), done: false });
     else if (n === "weddingMeta") { S.wedding.date = v.date; S.wedding.time = v.time; S.wedding.venue = (v.venue || "").trim(); }
     else if (n === "moveMeta") { S.moveIn.date = v.date; S.moveIn.note = (v.note || "").trim(); S.moveIn.place = (v.place || "").trim(); }
+    else if (n === "calmemo") {
+      const ymd = f.dataset.ymd || "";
+      const title = (v.title || "").trim().slice(0, 80);
+      if (ymd && title) {
+        setMemoItems(ymd, memoItems(ymd).concat({ id: uid(), text: title }));
+        calSelected = ymd;
+      }
+    }
     else if (n === "routineBulk") {
       const res = applyBulkRoutine(v.text || "", v.mode || "replace");
       bulkDraft = v.text || "";

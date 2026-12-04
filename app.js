@@ -520,14 +520,8 @@
       <td>${r.site}</td><td>${r.name}</td><td>${r.badge}</td><td>${r.announce}</td><td>${r.deadline}</td><td>${r.offer}</td><td>${r.memo}</td>
     </tr>`).join("")}</tbody></table></div>`;
     const cards = `<div class="camp-cards">${rows.map(r => `<article class="camp-card${r.urg ? " " + r.urg : ""}">
-      <div class="camp-card-top"><span class="camp-site">${r.site}</span>${r.badge}</div>
       <h3 class="camp-name">${r.name}</h3>
-      <dl class="camp-dl">
-        <div><dt>발표일</dt><dd>${r.announce}</dd></div>
-        <div><dt>리뷰 마감일</dt><dd>${r.deadline}</dd></div>
-        <div><dt>제공 내역</dt><dd>${r.offer}</dd></div>
-        <div><dt>메모</dt><dd>${r.memo}</dd></div>
-      </dl>
+      <p class="camp-when"><span>발표일</span><b>${r.announce}</b></p>
     </article>`).join("")}</div>`;
     return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${esc(pill)}</span></div></div>
       ${hint}${table}${cards}</section>`;

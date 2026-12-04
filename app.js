@@ -142,7 +142,7 @@
   let editAll = false;
   let calCursor = null, calSelected = null, bulkDraft = "", bulkMsg = "";
   const editSec = {};
-  const revenueOpen = new Set();
+  let revenueOpen = false;
   const isEdit = sec => editAll || !!editSec[sec];
   const editBtn = sec => {
     const on = isEdit(sec);
@@ -382,27 +382,23 @@
     const on = isEdit("revenue");
     const rev = S.revenue.slice().sort((a, b) => b.month.localeCompare(a.month));
     const total = S.revenue.reduce((a, r) => a + (+r.amount || 0), 0);
-    const months = rev.map(r => {
-      const open = revenueOpen.has(r.id);
-      const body = on
-        ? `<div class="rev-edit">
-            <label class="sub" for="rev-m-${esc(r.id)}">월</label>
-            <input class="inp" id="rev-m-${esc(r.id)}" type="month" data-act="rmonth" data-id="${r.id}" value="${esc(r.month)}">
-            <label class="sub" for="rev-a-${esc(r.id)}">수익 (원)</label>
-            <input class="inp" id="rev-a-${esc(r.id)}" type="number" min="0" step="1000" data-act="ramt" data-id="${r.id}" value="${+r.amount || 0}">
-            <button class="x" data-act="revdel" data-id="${r.id}" title="삭제">✕</button>
-          </div>`
-        : `<div class="sub">수익</div><div class="rev-amt">${won(r.amount)}</div>`;
-      return `<details class="rev-month" data-rev="${esc(r.id)}"${open ? " open" : ""}>
-        <summary>${esc(monthLabel(r.month))}</summary>
-        <div class="rev-body">${body}</div>
-      </details>`;
-    }).join("");
+    const rows = rev.map(r => on
+      ? `<li class="rev-row rev-edit">
+          <label class="sub" for="rev-m-${esc(r.id)}">월</label>
+          <input class="inp" id="rev-m-${esc(r.id)}" type="month" data-act="rmonth" data-id="${r.id}" value="${esc(r.month)}">
+          <label class="sub" for="rev-a-${esc(r.id)}">수익 (원)</label>
+          <input class="inp" id="rev-a-${esc(r.id)}" type="number" min="0" step="1000" data-act="ramt" data-id="${r.id}" value="${+r.amount || 0}">
+          <button class="x" data-act="revdel" data-id="${r.id}" title="삭제">✕</button>
+        </li>`
+      : `<li class="rev-row"><span class="rev-name">${esc(monthLabel(r.month))}</span><span class="rev-amt">${won(r.amount)}</span></li>`
+    ).join("");
+    const add = on ? `<form class="row-add" data-form="revenue"><input class="inp" type="month" name="month" required value="${curMonth()}"><input class="inp grow" type="number" name="amount" min="0" step="1000" placeholder="수익 (원)" required><button class="btn">저장</button></form>` : "";
     return `<section class="card" id="blog-revenue"><div class="card-h"><h2>월별 수익</h2><div class="card-actions"><span class="pill-tag">예시 데이터</span>${editBtn("revenue")}</div></div>
       <div class="sub">${on ? `<input class="inp edit-inline" data-act="bname" value="${esc(S.blogName)}" placeholder="블로그 이름">` : esc(S.blogName)} · 누적 ${won(total)}</div>${chart()}
-      <p class="sub rev-hint">월을 누르면 그달 수익이 펼쳐져요.</p>
-      <div class="rev-months">${months || '<p class="sub">아직 수익 기록이 없어요.</p>'}</div>
-      ${on ? `<form class="row-add" data-form="revenue"><input class="inp" type="month" name="month" required value="${curMonth()}"><input class="inp grow" type="number" name="amount" min="0" step="1000" placeholder="수익 (원)" required><button class="btn">저장</button></form>` : ""}</section>`;
+      <details class="rev-fold"${revenueOpen ? " open" : ""}>
+        <summary>월별 내역</summary>
+        <div class="rev-body">${rows ? `<ul class="rev-list">${rows}</ul>` : '<p class="sub">아직 수익 기록이 없어요.</p>'}${add}</div>
+      </details></section>`;
   }
   function sponsorCard() {
     const on = isEdit("sponsors");
@@ -800,9 +796,8 @@
   const root = document.getElementById("view");
   root.addEventListener("toggle", e => {
     const d = e.target;
-    if (!d || !d.dataset || !d.dataset.rev) return;
-    if (d.open) revenueOpen.add(d.dataset.rev);
-    else revenueOpen.delete(d.dataset.rev);
+    if (!d || !d.classList || !d.classList.contains("rev-fold")) return;
+    revenueOpen = !!d.open;
   }, true);
   root.addEventListener("change", e => {
     const t = e.target, a = t.dataset.act; if (!a) return;

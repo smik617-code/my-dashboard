@@ -142,6 +142,7 @@
   let editAll = false;
   let calCursor = null, calSelected = null, bulkDraft = "", bulkMsg = "";
   const editSec = {};
+  const revenueOpen = new Set();
   const isEdit = sec => editAll || !!editSec[sec];
   const editBtn = sec => {
     const on = isEdit(sec);
@@ -373,17 +374,34 @@
     const max = Math.max(1, ...rev.map(r => +r.amount || 0));
     return `<div class="chart">${rev.map(r => `<div class="col ${r.month === curMonth() ? "cur" : ""}"><span class="v">${Math.round((+r.amount || 0) / 1000)}천</span><div class="b" style="height:${Math.max(2, (+r.amount || 0) / max * 100 * .8)}%"></div><span class="m">${esc(r.month.slice(2))}</span></div>`).join("")}</div>`;
   }
+  function monthLabel(ym) {
+    const m = String(ym || "").match(/^(\d{4})-(\d{2})$/);
+    return m ? `${+m[1]}년 ${+m[2]}월` : (ym || "월");
+  }
   function blogRevenueCard() {
     const on = isEdit("revenue");
     const rev = S.revenue.slice().sort((a, b) => b.month.localeCompare(a.month));
     const total = S.revenue.reduce((a, r) => a + (+r.amount || 0), 0);
-    return `<section class="card"><div class="card-h"><h2>월별 수익</h2><div class="card-actions"><span class="pill-tag">예시 데이터</span>${editBtn("revenue")}</div></div>
+    const months = rev.map(r => {
+      const open = revenueOpen.has(r.id);
+      const body = on
+        ? `<div class="rev-edit">
+            <label class="sub" for="rev-m-${esc(r.id)}">월</label>
+            <input class="inp" id="rev-m-${esc(r.id)}" type="month" data-act="rmonth" data-id="${r.id}" value="${esc(r.month)}">
+            <label class="sub" for="rev-a-${esc(r.id)}">수익 (원)</label>
+            <input class="inp" id="rev-a-${esc(r.id)}" type="number" min="0" step="1000" data-act="ramt" data-id="${r.id}" value="${+r.amount || 0}">
+            <button class="x" data-act="revdel" data-id="${r.id}" title="삭제">✕</button>
+          </div>`
+        : `<div class="sub">수익</div><div class="rev-amt">${won(r.amount)}</div>`;
+      return `<details class="rev-month" data-rev="${esc(r.id)}"${open ? " open" : ""}>
+        <summary>${esc(monthLabel(r.month))}</summary>
+        <div class="rev-body">${body}</div>
+      </details>`;
+    }).join("");
+    return `<section class="card" id="blog-revenue"><div class="card-h"><h2>월별 수익</h2><div class="card-actions"><span class="pill-tag">예시 데이터</span>${editBtn("revenue")}</div></div>
       <div class="sub">${on ? `<input class="inp edit-inline" data-act="bname" value="${esc(S.blogName)}" placeholder="블로그 이름">` : esc(S.blogName)} · 누적 ${won(total)}</div>${chart()}
-      <div class="tbl-wrap" style="margin-top:16px"><table><thead><tr><th>월</th><th>수익(원)</th>${on ? "<th></th>" : ""}</tr></thead><tbody>
-      ${rev.map(r => `<tr><td>${on ? `<input class="inp" type="month" data-act="rmonth" data-id="${r.id}" value="${esc(r.month)}">` : esc(r.month)}</td>
-        <td>${on ? `<input class="inp" style="padding:6px 12px;width:130px" type="number" min="0" step="1000" data-act="ramt" data-id="${r.id}" value="${+r.amount || 0}">` : won(r.amount)}</td>
-        ${on ? `<td><button class="x" data-act="revdel" data-id="${r.id}" title="삭제">✕</button></td>` : ""}</tr>`).join("") || '<tr><td colspan="3" class="sub">아직 수익 기록이 없어요.</td></tr>'}
-      </tbody></table></div>
+      <p class="sub rev-hint">월을 누르면 그달 수익이 펼쳐져요.</p>
+      <div class="rev-months">${months || '<p class="sub">아직 수익 기록이 없어요.</p>'}</div>
       ${on ? `<form class="row-add" data-form="revenue"><input class="inp" type="month" name="month" required value="${curMonth()}"><input class="inp grow" type="number" name="amount" min="0" step="1000" placeholder="수익 (원)" required><button class="btn">저장</button></form>` : ""}</section>`;
   }
   function sponsorCard() {
@@ -399,6 +417,124 @@
       </tbody></table></div>
       <div class="sub" style="margin-top:8px">상태 뱃지를 누르면 대기 → 진행중 → 완료 → 지연 순으로 바뀌어요.</div>
       ${on ? `<form class="row-add" data-form="sponsor"><input class="inp grow" name="name" placeholder="협찬/체험단 이름" required><input class="inp" type="date" name="due"><button class="btn">추가</button></form>` : ""}</section>`;
+  }
+
+  // ---- blog campaigns (data/campaigns.json)
+  // campaigns[]: site, campaign, status, announceDate, reviewDeadline, offer, memo
+  // status: 신청완료 | 선정 | 미선정 | 리뷰 작성 중 | 등록 완료
+  // announceDate, reviewDeadline: YYYY-MM-DD, or "" / null when unknown
+  let campaignCache = null, campaignError = null, campaignLoading = false;
+  const CAMPAIGN_CLOSED = new Set(["등록 완료", "미선정"]);
+  const CAMPAIGN_BADGE = {
+    "신청완료": "apply",
+    "선정": "pick",
+    "미선정": "muted",
+    "리뷰 작성 중": "write",
+    "등록 완료": "done"
+  };
+  const normDate = v => {
+    if (v == null) return "";
+    const s = String(v).trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
+  };
+  const showText = v => {
+    if (v == null) return "—";
+    const s = String(v).trim();
+    return s ? esc(s) : "—";
+  };
+  const showDate = v => {
+    if (v == null || String(v).trim() === "") return "—";
+    const s = String(v).trim();
+    return esc(normDate(s) ? s.replace(/-/g, ".") : s);
+  };
+  function campaignUrgency(c) {
+    const status = String((c && c.status) || "").trim();
+    const deadline = normDate(c && c.reviewDeadline);
+    if (!deadline || CAMPAIGN_CLOSED.has(status)) return "";
+    const left = daysLeft(deadline);
+    if (left < 0) return "overdue";
+    if (left <= 3) return "soon";
+    return "";
+  }
+  function urgencyFlag(c) {
+    const urg = campaignUrgency(c);
+    const deadline = normDate(c && c.reviewDeadline);
+    if (!urg || !deadline) return "";
+    const left = daysLeft(deadline);
+    if (urg === "overdue") return `<span class="camp-flag overdue">${-left}일 지남</span>`;
+    return `<span class="camp-flag soon">${left === 0 ? "오늘 마감" : "D-" + left}</span>`;
+  }
+  function sortCampaigns(list) {
+    const rank = c => {
+      const closed = CAMPAIGN_CLOSED.has(String(c.status || "").trim()) ? 1 : 0;
+      const date = normDate(c.reviewDeadline) || normDate(c.announceDate) || "9999-99-99";
+      return { closed, date, name: String(c.campaign || "") };
+    };
+    return list.slice().sort((a, b) => {
+      const ra = rank(a), rb = rank(b);
+      if (ra.closed !== rb.closed) return ra.closed - rb.closed;
+      if (ra.date !== rb.date) return ra.date < rb.date ? -1 : 1;
+      return ra.name.localeCompare(rb.name, "ko");
+    });
+  }
+  function loadCampaigns() {
+    if (campaignLoading) return;
+    campaignLoading = true;
+    fetch("data/campaigns.json", { cache: "no-store" })
+      .then(r => { if (!r.ok) throw new Error("missing"); return r.json(); })
+      .then(data => {
+        if (!data || !Array.isArray(data.campaigns)) throw new Error("shape");
+        campaignCache = data;
+        campaignError = null;
+      })
+      .catch(() => { campaignError = true; campaignCache = null; })
+      .finally(() => { campaignLoading = false; if (view === "blog") render(); });
+  }
+  function campaignSection() {
+    if (!campaignCache && !campaignError && !campaignLoading) loadCampaigns();
+    if (campaignError) {
+      return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2></div>
+        <p class="camp-error" role="alert">체험단 목록을 불러오지 못했어요. 저장소의 <code>data/campaigns.json</code>이 올바른 JSON인지 확인해 주세요.</p></section>`;
+    }
+    if (!campaignCache) {
+      return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2></div>
+        <p class="sub">체험단 목록을 불러오는 중이에요.</p></section>`;
+    }
+    const list = sortCampaigns(campaignCache.campaigns);
+    const soonN = list.filter(c => campaignUrgency(c) === "soon").length;
+    const lateN = list.filter(c => campaignUrgency(c) === "overdue").length;
+    const active = list.filter(c => !CAMPAIGN_CLOSED.has(String(c.status || "").trim())).length;
+    const pill = (soonN || lateN) ? `확인할 마감 ${soonN + lateN}건` : `진행 ${active}건`;
+    const hint = `<p class="sub camp-hint">마감 3일 이내는 노란색, 지난 마감은 빨간색이에요. 날짜는 한국 시간 기준이고, 목록은 <code>data/campaigns.json</code>만 수정하면 바뀌어요.</p>`;
+    if (!list.length) {
+      return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">0건</span></div></div>
+        ${hint}<div class="info">아직 등록된 체험단이 없어요. <code>data/campaigns.json</code>에 항목을 추가하면 여기에 보여요.</div></section>`;
+    }
+    const rows = list.map(c => {
+      const status = String(c.status || "").trim();
+      const badgeCls = CAMPAIGN_BADGE[status] || "";
+      const urg = campaignUrgency(c);
+      const badge = `<span class="badge static ${badgeCls}">${status ? esc(status) : "—"}</span>`;
+      const deadline = `${showDate(c.reviewDeadline)}${urgencyFlag(c)}`;
+      return { urg, badge, deadline, site: showText(c.site), name: showText(c.campaign), announce: showDate(c.announceDate), offer: showText(c.offer), memo: showText(c.memo) };
+    });
+    const table = `<div class="tbl-wrap camp-table-wrap"><table class="camp-table"><thead><tr>
+      <th>사이트</th><th>캠페인명</th><th>상태</th><th>발표일</th><th>리뷰 마감일</th><th>제공 내역</th><th>메모</th>
+    </tr></thead><tbody>${rows.map(r => `<tr${r.urg ? ` class="camp-${r.urg}"` : ""}>
+      <td>${r.site}</td><td>${r.name}</td><td>${r.badge}</td><td>${r.announce}</td><td>${r.deadline}</td><td>${r.offer}</td><td>${r.memo}</td>
+    </tr>`).join("")}</tbody></table></div>`;
+    const cards = `<div class="camp-cards">${rows.map(r => `<article class="camp-card${r.urg ? " " + r.urg : ""}">
+      <div class="camp-card-top"><span class="camp-site">${r.site}</span>${r.badge}</div>
+      <h3 class="camp-name">${r.name}</h3>
+      <dl class="camp-dl">
+        <div><dt>발표일</dt><dd>${r.announce}</dd></div>
+        <div><dt>리뷰 마감일</dt><dd>${r.deadline}</dd></div>
+        <div><dt>제공 내역</dt><dd>${r.offer}</dd></div>
+        <div><dt>메모</dt><dd>${r.memo}</dd></div>
+      </dl>
+    </article>`).join("")}</div>`;
+    return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${esc(pill)}</span></div></div>
+      ${hint}${table}${cards}</section>`;
   }
 
   // ---- todo lists (wedding / move)
@@ -569,7 +705,7 @@
       <div class="home-today">${routinePane(part.kind, `오늘의 ${part.label} 루틴`, { full: false })}</div>`;
     },
     routine: () => routineBoard(true),
-    blog: () => `<div class="stack">${blogToolsCard()}<div class="grid">${blogRevenueCard()}${sponsorCard()}</div></div>`,
+    blog: () => `<div class="stack">${blogToolsCard()}${campaignSection()}${blogRevenueCard()}${sponsorCard()}</div>`,
     wedding: () => `<div class="stack">${weddingCountCard()}${todoCard("weddingTodo", "결혼 준비 체크리스트", "wedding", "weddingTodo", false)}</div>`,
     move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${moveChecklistCard()}</div>`,
     market: () => marketView()
@@ -662,6 +798,12 @@
   })();
   const find = (arr, id) => arr.find(x => x.id === id);
   const root = document.getElementById("view");
+  root.addEventListener("toggle", e => {
+    const d = e.target;
+    if (!d || !d.dataset || !d.dataset.rev) return;
+    if (d.open) revenueOpen.add(d.dataset.rev);
+    else revenueOpen.delete(d.dataset.rev);
+  }, true);
   root.addEventListener("change", e => {
     const t = e.target, a = t.dataset.act; if (!a) return;
     if (a === "mpct") return;

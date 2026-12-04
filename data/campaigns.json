@@ -1,3 +1,40 @@
 {
-  "campaigns": []
+  "campaigns": [
+    {
+      "site": "직접 제안",
+      "campaign": "프로티너",
+      "status": "선정",
+      "announceDate": "",
+      "reviewDeadline": "",
+      "offer": "방문형 2인",
+      "memo": "경로: 블로그 댓글, 방문 예약 2026-12-13(일) 13:00, 2명"
+    },
+    {
+      "site": "네이버 브랜드커넥트",
+      "campaign": "요거트파우더_네이버구매평",
+      "status": "리뷰 작성 중",
+      "announceDate": "",
+      "reviewDeadline": "2026-12-07",
+      "offer": "",
+      "memo": "모집형, 기간 12/4~12/7"
+    },
+    {
+      "site": "네이버 브랜드커넥트",
+      "campaign": "[블로그7차] 강아지패딩 2026 신상 바잇미 산리오캐릭터즈",
+      "status": "리뷰 작성 중",
+      "announceDate": "",
+      "reviewDeadline": "2026-12-09",
+      "offer": "",
+      "memo": "모집형, 기간 12/3~12/9"
+    },
+    {
+      "site": "리뷰노트",
+      "campaign": "[경기/화성시] 탈모앤두피밥 동탄점",
+      "status": "선정",
+      "announceDate": "2026-12-03",
+      "reviewDeadline": "2026-12-17",
+      "offer": "22만원 상당 유기농 두피관리 1회",
+      "memo": "방문형, 체험 12/3~12/17, 업체와 일정 먼저 협의(당일 예약 불가)"
+    }
+  ]
 }

@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="ko">
 <head>
+<script>
+try{var t=localStorage.getItem("seungmi-dashboard-theme");if(t==="white"||t==="blue")document.documentElement.setAttribute("data-theme",t);}catch(e){}
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
@@ -22,6 +25,11 @@
         <h1 id="greet"></h1>
       </div>
       <div class="top-actions">
+        <div class="theme-pick" role="radiogroup" aria-label="화면 색">
+          <button class="theme-swatch" type="button" data-theme="yellow" aria-pressed="true">노랑</button>
+          <button class="theme-swatch" type="button" data-theme="white" aria-pressed="false">화이트</button>
+          <button class="theme-swatch" type="button" data-theme="blue" aria-pressed="false">파랑</button>
+        </div>
         <button class="btn sm" id="edit-all" type="button">전체 편집</button>
         <button class="btn ghost sm" id="export" type="button">내보내기</button>
         <label class="btn ghost sm" for="import-file">가져오기</label>

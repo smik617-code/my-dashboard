@@ -452,13 +452,11 @@
     if (left <= 3) return "soon";
     return "";
   }
-  function urgencyFlag(c) {
-    const urg = campaignUrgency(c);
+  function deadlineBadge(c) {
     const deadline = normDate(c && c.reviewDeadline);
-    if (!urg || !deadline) return "";
-    const left = daysLeft(deadline);
-    if (urg === "overdue") return `<span class="camp-flag overdue">${-left}일 지남</span>`;
-    return `<span class="camp-flag soon">${left === 0 ? "오늘 마감" : "D-" + left}</span>`;
+    if (!deadline) return "";
+    const urg = campaignUrgency(c);
+    return `<span class="camp-dday${urg ? " " + urg : ""}">${dday(deadline)}</span>`;
   }
   function sortCampaigns(list) {
     const rank = c => {
@@ -511,8 +509,10 @@
       const badgeCls = CAMPAIGN_BADGE[status] || "";
       const urg = campaignUrgency(c);
       const badge = `<span class="badge static ${badgeCls}">${status ? esc(status) : "—"}</span>`;
-      const deadline = `${showDate(c.reviewDeadline)}${urgencyFlag(c)}`;
-      return { urg, badge, deadline, site: showText(c.site), name: showText(c.campaign), announce: showDate(c.announceDate), offer: showText(c.offer), memo: showText(c.memo) };
+      const deadlineRaw = normDate(c.reviewDeadline);
+      const announceRaw = normDate(c.announceDate);
+      const deadline = `${showDate(c.reviewDeadline)}${deadlineBadge(c)}`;
+      return { urg, badge, deadline, site: showText(c.site), name: showText(c.campaign), announce: showDate(c.announceDate), offer: showText(c.offer), memo: showText(c.memo), deadlineRaw, announceRaw, dday: deadlineBadge(c) };
     });
     const table = `<div class="tbl-wrap camp-table-wrap"><table class="camp-table"><thead><tr>
       <th>사이트</th><th>캠페인명</th><th>상태</th><th>발표일</th><th>리뷰 마감일</th><th>제공 내역</th><th>메모</th>
@@ -520,14 +520,26 @@
       <td>${r.site}</td><td>${r.name}</td><td>${r.badge}</td><td>${r.announce}</td><td>${r.deadline}</td><td>${r.offer}</td><td>${r.memo}</td>
     </tr>`).join("")}</tbody></table></div>`;
     const cards = `<div class="camp-cards">${rows.map(r => `<article class="camp-card${r.urg ? " " + r.urg : ""}">
-      <h3 class="camp-name">${r.name}</h3>
-      <p class="camp-when"><span>발표일</span><b>${r.announce}</b></p>
+      <div class="camp-head"><h3 class="camp-name">${r.name}</h3>${r.dday}</div>
+      ${r.announceRaw ? `<p class="camp-when"><span>발표일</span><b>${r.announce}</b></p>` : ""}
+      ${r.deadlineRaw ? `<p class="camp-when"><span>마감일</span><b>${showDate(r.deadlineRaw)}</b></p>` : ""}
     </article>`).join("")}</div>`;
     return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${esc(pill)}</span></div></div>
       ${hint}${table}${cards}</section>`;
   }
 
   // ---- todo lists (wedding / move)
+  function dueFace(due) {
+    const m = String(due || "").match(/^(\d{4})-(\d{2})/);
+    return m ? "📅 " + m[1].slice(2) + "." + m[2] : "📅";
+  }
+  function dueField(listKey, i) {
+    if (listKey !== "moveTodo") {
+      return `<input class="inp due-inp" data-act="tdue" data-list="${listKey}" data-id="${i.id}" value="${esc(i.due || "")}" placeholder="기한">`;
+    }
+    const ym = /^\d{4}-\d{2}/.test(i.due || "") ? String(i.due).slice(0, 7) : "";
+    return `<label class="due-pick"><input class="inp due-inp" type="month" data-act="tdue" data-list="${listKey}" data-id="${i.id}" value="${esc(ym)}" aria-label="기한"><span class="due-face" aria-hidden="true">${dueFace(ym)}</span></label>`;
+  }
   function todoCard(listKey, title, formName, sec, withTip) {
     const on = isEdit(sec);
     const arr = S[listKey], done = arr.filter(i => i.done).length;
@@ -536,8 +548,7 @@
       <span class="t ${i.done ? "done" : ""}">${on
         ? `<input class="inp edit-inline" data-act="ttitle" data-list="${listKey}" data-id="${i.id}" value="${esc(i.title)}">${withTip ? `<input class="inp edit-inline sub-inp" data-act="ttip" data-list="${listKey}" data-id="${i.id}" value="${esc(i.tip || "")}" placeholder="메모 (선택)">` : ""}`
         : `${esc(i.title)}${i.tip ? `<div class="sub">${esc(i.tip)}</div>` : ""}`}</span>
-      ${on ? `<input class="inp due-inp" data-act="tdue" data-list="${listKey}" data-id="${i.id}" value="${esc(i.due || "")}" placeholder="기한">`
-        : `<span class="sub due">${esc((i.due || "").replace(/-/g, "."))}</span>`}
+      ${on ? dueField(listKey, i) : `<span class="sub due">${esc((i.due || "").replace(/-/g, "."))}</span>`}
       ${on ? `<button class="x" data-act="tdel" data-list="${listKey}" data-id="${i.id}" title="삭제">✕</button>` : ""}</li>`).join("");
     return `<section class="card"><div class="card-h"><h2>${title}</h2><div class="card-actions"><span class="pill-tag">${done} / ${arr.length} 완료</span>${editBtn(sec)}</div></div>
       <div class="bar"><i style="width:${arr.length ? Math.round(done / arr.length * 100) : 0}%"></i></div>
@@ -590,7 +601,7 @@
     const url = D.cheongyakUrl || "https://cheongyak-after.smik617.chatgpt.site/";
     return base.replace("</section>", `<p class="sub" style="margin:8px 0 0">항목 이름은 청약당첨된 후 사이트의 옵션·입주 준비 목록을 참고했어요. 금액은 넣지 않았어요.</p>
       <div class="move-actions">
-        <a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">청약당첨된 후 사이트 열기</a>
+        <a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">목돈마련 사이트 열기</a>
       </div>
       <div class="info">잔금 목표액·저축액 같은 금액은 공개 주소에 넣지 않아요. 금액은 청약당첨된 후 사이트에서 관리해 주세요.</div></section>`);
   }
@@ -967,6 +978,23 @@
       window.location.href = dowooPromptUrl(cleaned);
     });
   }
+
+  const THEME_KEY = "seungmi-dashboard-theme";
+  function applyTheme(name, persist) {
+    const t = name === "white" || name === "blue" ? name : "yellow";
+    if (t === "yellow") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", t);
+    document.querySelectorAll(".theme-swatch").forEach(b => {
+      const on = b.dataset.theme === t;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    if (persist) { try { localStorage.setItem(THEME_KEY, t); } catch (e) {} }
+  }
+  let savedTheme = "yellow";
+  try { savedTheme = localStorage.getItem(THEME_KEY) || "yellow"; } catch (e) {}
+  applyTheme(savedTheme, false);
+  document.querySelectorAll(".theme-swatch").forEach(b => b.addEventListener("click", () => applyTheme(b.dataset.theme, true)));
 
   render();
   setInterval(() => {

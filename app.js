@@ -529,6 +529,17 @@
   }
 
   // ---- todo lists (wedding / move)
+  function dueFace(due) {
+    const m = String(due || "").match(/^(\d{4})-(\d{2})/);
+    return m ? "📅 " + m[1].slice(2) + "." + m[2] : "📅";
+  }
+  function dueField(listKey, i) {
+    if (listKey !== "moveTodo") {
+      return `<input class="inp due-inp" data-act="tdue" data-list="${listKey}" data-id="${i.id}" value="${esc(i.due || "")}" placeholder="기한">`;
+    }
+    const ym = /^\d{4}-\d{2}/.test(i.due || "") ? String(i.due).slice(0, 7) : "";
+    return `<label class="due-pick"><input class="inp due-inp" type="month" data-act="tdue" data-list="${listKey}" data-id="${i.id}" value="${esc(ym)}" aria-label="기한"><span class="due-face" aria-hidden="true">${dueFace(ym)}</span></label>`;
+  }
   function todoCard(listKey, title, formName, sec, withTip) {
     const on = isEdit(sec);
     const arr = S[listKey], done = arr.filter(i => i.done).length;
@@ -537,8 +548,7 @@
       <span class="t ${i.done ? "done" : ""}">${on
         ? `<input class="inp edit-inline" data-act="ttitle" data-list="${listKey}" data-id="${i.id}" value="${esc(i.title)}">${withTip ? `<input class="inp edit-inline sub-inp" data-act="ttip" data-list="${listKey}" data-id="${i.id}" value="${esc(i.tip || "")}" placeholder="메모 (선택)">` : ""}`
         : `${esc(i.title)}${i.tip ? `<div class="sub">${esc(i.tip)}</div>` : ""}`}</span>
-      ${on ? `<input class="inp due-inp" data-act="tdue" data-list="${listKey}" data-id="${i.id}" value="${esc(i.due || "")}" placeholder="기한">`
-        : `<span class="sub due">${esc((i.due || "").replace(/-/g, "."))}</span>`}
+      ${on ? dueField(listKey, i) : `<span class="sub due">${esc((i.due || "").replace(/-/g, "."))}</span>`}
       ${on ? `<button class="x" data-act="tdel" data-list="${listKey}" data-id="${i.id}" title="삭제">✕</button>` : ""}</li>`).join("");
     return `<section class="card"><div class="card-h"><h2>${title}</h2><div class="card-actions"><span class="pill-tag">${done} / ${arr.length} 완료</span>${editBtn(sec)}</div></div>
       <div class="bar"><i style="width:${arr.length ? Math.round(done / arr.length * 100) : 0}%"></i></div>
@@ -591,7 +601,7 @@
     const url = D.cheongyakUrl || "https://cheongyak-after.smik617.chatgpt.site/";
     return base.replace("</section>", `<p class="sub" style="margin:8px 0 0">항목 이름은 청약당첨된 후 사이트의 옵션·입주 준비 목록을 참고했어요. 금액은 넣지 않았어요.</p>
       <div class="move-actions">
-        <a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">청약당첨된 후 사이트 열기</a>
+        <a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">목돈마련 사이트 열기</a>
       </div>
       <div class="info">잔금 목표액·저축액 같은 금액은 공개 주소에 넣지 않아요. 금액은 청약당첨된 후 사이트에서 관리해 주세요.</div></section>`);
   }

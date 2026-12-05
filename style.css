@@ -42,7 +42,9 @@ html[data-theme="blue"]{
 }
 *{box-sizing:border-box}
 html,body{background:var(--page-bg,var(--bg));color:var(--ink)}
-body{margin:0;font-family:Pretendard,"Noto Sans KR",system-ui,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+html,body,button,input,select,textarea{font-family:"Pretendard Variable",Pretendard,-apple-system,system-ui,"Apple SD Gothic Neo",sans-serif}
+body{margin:0;line-height:1.5;-webkit-font-smoothing:antialiased}
+code,kbd,samp,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 button,input,select{font:inherit;color:inherit}
 .app{display:flex;min-height:100vh}
 .side{width:230px;flex:none;background:var(--nav-bg);box-shadow:var(--shadow);padding:24px 0;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px;border-radius:0 var(--r) var(--r) 0}

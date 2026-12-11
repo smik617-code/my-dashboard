@@ -3,30 +3,50 @@
   const num = v => Math.max(0, Math.round(Number(v) || 0));
   const monthNow = () => DASH.kst().ymd.slice(0, 7);
 
+  const CARD_COLORS = ["#007AFF", "#5856D6", "#32ADE6", "#FF2D55", "#AF52DE", "#FF9500", "#30B0A0", "#5E5CE6"];
+  const cardGlyph = `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h4"/></svg>`;
+  const wonComma = n => Math.round(Number(n) || 0).toLocaleString("ko-KR") + "원";
+  const goalShort = n => {
+    n = Math.round(Number(n) || 0);
+    if (n >= 10000 && n % 10000 === 0) return (n / 10000).toLocaleString("ko-KR") + "만";
+    if (n >= 10000) return Math.floor(n / 10000).toLocaleString("ko-KR") + "만";
+    return n.toLocaleString("ko-KR");
+  };
+  const safeColor = (value, index) => /^#[0-9A-Fa-f]{6}$/.test(value || "") ? value : CARD_COLORS[index % CARD_COLORS.length];
+  const cardLabel = name => String(name || "").replace(/^\(예시\)\s*/, "");
+  const benefitOf = c => {
+    if (num(c.benefitAmt)) return num(c.benefitAmt);
+    const rate = Number(c.benefitRate) || 0;
+    return rate && c.goal ? Math.round(c.goal * rate / 100) : 0;
+  };
+
   const cards = {
     id: "cards",
     label: "카드 실적",
-    ui: { month: "", filter: "all" },
+    ui: { month: "", filter: "all", modal: "", editId: "", draft: null },
     defaults() {
       const month = monthNow();
       return {
         cards: [
-          { id: "c1", name: "(예시) 생활비 카드", goal: 500000, benefitAmt: 5000, example: true },
-          { id: "c2", name: "(예시) 교통 카드", goal: 200000, benefitAmt: 3000, example: true }
+          { id: "c1", name: "(예시) 생활비 카드", goal: 300000, benefitAmt: 12250, benefitRate: 0, benefitMemo: "렌탈·관리비 1.3만↓", color: "#007AFF", example: true },
+          { id: "c2", name: "(예시) 교통 카드", goal: 1000000, benefitAmt: 10375, benefitRate: 0, benefitMemo: "생활요금 10% · 마트 5%", color: "#5856D6", example: true }
         ],
         cardLogs: [
-          { id: "l1", cardId: "c1", month, amount: 180000, memo: "(예시) 장보기", example: true },
-          { id: "l2", cardId: "c2", month, amount: 64000, memo: "(예시) 지하철", example: true }
+          { id: "l1", cardId: "c1", month, amount: 284875, memo: "(예시) 생활비", example: true },
+          { id: "l2", cardId: "c2", month, amount: 207500, memo: "(예시) 교통", example: true }
         ]
       };
     },
     normalize(state) {
       if (!Array.isArray(state.cards)) state.cards = this.defaults().cards;
-      state.cards = state.cards.filter(x => x && x.name).map(x => ({
+      state.cards = state.cards.filter(x => x && x.name).map((x, i) => ({
         id: String(x.id || DASH.uid()),
         name: String(x.name).trim().slice(0, 40),
         goal: num(x.goal),
         benefitAmt: num(x.benefitAmt),
+        benefitRate: Math.min(100, Math.max(0, Number(x.benefitRate) || 0)),
+        benefitMemo: String(x.benefitMemo || "").trim().slice(0, 40),
+        color: safeColor(x.color, i),
         example: !!x.example
       }));
       if (!Array.isArray(state.cardLogs)) state.cardLogs = [];
@@ -48,82 +68,128 @@
       if (!this.ui.month) this.ui.month = monthNow();
       const month = this.ui.month;
       const [y, m] = month.split("-");
+      const owner = (G.DASHBOARD_CONFIG && G.DASHBOARD_CONFIG.owner) || "승미";
       const list = S.cards || [];
       const logs = (S.cardLogs || []).filter(l => l.month === month);
       const total = logs.reduce((a, l) => a + l.amount, 0);
-      const benefit = list.reduce((a, c) => {
-        const spent = this.spent(S, c.id, month);
-        return a + (c.goal ? Math.round(c.benefitAmt * Math.min(1, spent / c.goal)) : 0);
-      }, 0);
-      const leftN = list.filter(c => this.spent(S, c.id, month) < c.goal).length;
-      const lines = list.map(c => {
-        const spent = this.spent(S, c.id, month);
-        const remain = Math.max(0, c.goal - spent);
-        return `${DASH.esc(c.name)} ${DASH.wonKo(remain)} 남음`;
+      const benefit = list.reduce((a, c) => a + benefitOf(c), 0);
+      const leftN = list.filter(c => c.goal && this.spent(S, c.id, month) < c.goal).length;
+      const benefitLine = list.map(c => `${DASH.esc(cardLabel(c.name))} ${wonComma(benefitOf(c))}`).join(" · ");
+      const remainLine = list.map(c => {
+        const remain = Math.max(0, c.goal - this.spent(S, c.id, month));
+        return `${DASH.esc(cardLabel(c.name))}까지 ${wonComma(remain)}`;
       }).join(" · ");
-      const filters = [["all", "한눈에"]].concat(list.map(c => [c.id, c.name.replace("(예시) ", "")])).concat([["log", "기록 (" + logs.length + ")"]]);
-      const cardBlock = c => {
+      const shown = this.ui.filter === "all" || this.ui.filter === "log" ? list : list.filter(c => c.id === this.ui.filter);
+      const tile = (c, i) => {
         const spent = this.spent(S, c.id, month);
-        const pct = c.goal ? Math.min(100, Math.round(spent / c.goal * 100)) : 0;
+        const pct = c.goal ? Math.round(spent / c.goal * 100) : 0;
+        const width = Math.max(0, Math.min(100, pct));
         const remain = Math.max(0, c.goal - spent);
-        const est = c.goal ? Math.round(c.benefitAmt * Math.min(1, spent / c.goal)) : 0;
-        return `<article class="mini-card">
-          <div class="card-h"><h2>${DASH.esc(c.name)}</h2><div class="card-actions">${DASH.ex(c)}<button class="x" type="button" data-act="fx" data-mod="cards" data-op="delcard" data-id="${c.id}" title="삭제">✕</button></div></div>
-          <div class="big">${pct}<small>%</small></div>
-          <div class="bar"><i style="width:${pct}%"></i></div>
-          <p class="sub">${DASH.wonKo(spent)} / ${DASH.wonKo(c.goal)} · 남은 ${DASH.wonKo(remain)} · 예상 혜택 ${DASH.wonKo(est)}</p>
-          ${api.isEdit("cards") ? `<form class="row-add" data-form="fx" data-mod="cards" data-op="editcard" data-id="${c.id}">
-            <input class="inp grow" name="name" value="${DASH.esc(c.name)}" maxlength="40" required>
-            <input class="inp pay-num" type="number" name="goal" min="0" step="10000" value="${c.goal}">
-            <input class="inp pay-num" type="number" name="benefitAmt" min="0" step="1000" value="${c.benefitAmt}">
-            <button class="btn" type="submit">저장</button>
-          </form>` : ""}
+        const color = safeColor(c.color, i);
+        return `<article class="perf-tile">
+          <div class="perf-visual" style="background:linear-gradient(160deg, ${color} 0%, color-mix(in srgb, ${color} 62%, #000) 100%)">
+            ${c.example ? `<span class="pill-tag perf-ex">예시</span>` : ""}
+            <button type="button" class="perf-edit" data-act="fx" data-mod="cards" data-op="editopen" data-id="${c.id}" aria-label="카드 편집">편집</button>
+            ${cardGlyph}
+          </div>
+          <div class="perf-body">
+            <div class="perf-name-row"><span class="perf-name"><i class="perf-dot" style="background:${color}"></i>${DASH.esc(cardLabel(c.name))}</span><span class="perf-pct">${pct}%</span></div>
+            <p class="perf-amt">${wonComma(spent)} <small>/ ${goalShort(c.goal)}</small></p>
+            <div class="perf-gauge" aria-hidden="true"><i style="width:${width}%;background:${color}"></i></div>
+            <div class="perf-foot"><span>${wonComma(remain)} 남음</span><span>혜택 ${wonComma(benefitOf(c))}</span></div>
+            <p class="perf-memo">${DASH.esc(c.benefitMemo || "혜택 메모 없음")}</p>
+          </div>
         </article>`;
       };
-      let body = "";
-      if (this.ui.filter === "log") {
-        body = `<ul class="list">${logs.map(l => {
-          const card = list.find(c => c.id === l.cardId);
-          return `<li><span class="t">${DASH.esc(card ? card.name : "카드")} · ${DASH.esc(l.memo || "기록")} ${DASH.ex(l)}</span><b class="due">${DASH.wonKo(l.amount)}</b><button class="x" type="button" data-act="fx" data-mod="cards" data-op="dellog" data-id="${l.id}">✕</button></li>`;
-        }).join("") || '<li class="sub">이 달의 기록이 없어요.</li>'}</ul>`;
-      } else if (this.ui.filter !== "all") {
-        const c = list.find(x => x.id === this.ui.filter);
-        body = c ? cardBlock(c) : `<p class="sub">카드를 찾지 못했어요.</p>`;
-      } else {
-        body = list.map(cardBlock).join("") || `<p class="sub">카드를 추가해 보세요.</p>`;
-      }
-      const opts = list.map(c => `<option value="${c.id}">${DASH.esc(c.name)}</option>`).join("");
-      return `<div class="stack">
-        <section class="card">
-          <div class="card-h"><h2>카드 실적</h2><div class="card-actions">${api.editBtn("cards")}</div></div>
-          <div class="month-nav">
-            <button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="prev" aria-label="이전 달">이전</button>
-            <strong>${y}.${m}</strong>
-            <button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="next" aria-label="다음 달">다음</button>
-            <button type="button" class="btn sm" data-act="fx" data-mod="cards" data-op="showlog">+ 기록</button>
-          </div>
-          <div class="pay-totals">
-            <div><span>이번 달 사용</span><b>${DASH.wonKo(total)}</b></div>
-            <div><span>예상 혜택</span><b>${DASH.wonKo(benefit)}</b></div>
-            <div><span>남은 미션</span><b>${leftN}개</b></div>
-          </div>
-          <p class="sub">${lines || "목표까지 남은 금액이 여기에 모여요."}</p>
-          ${DASH.segment("cards", "filter", this.ui.filter, filters)}
-          ${body}
-          <form class="row-add" data-form="fx" data-mod="cards" data-op="addlog">
-            <select class="inp" name="cardId" aria-label="카드" required>${opts}</select>
-            <input class="inp pay-num" type="number" name="amount" min="0" step="1000" placeholder="금액" required>
-            <input class="inp grow" name="memo" maxlength="40" placeholder="메모 (예: 점심)">
-            <button class="btn" type="submit">기록 추가</button>
-          </form>
-          <form class="row-add" data-form="fx" data-mod="cards" data-op="addcard">
-            <input class="inp grow" name="name" maxlength="40" placeholder="카드 이름" required>
-            <input class="inp pay-num" type="number" name="goal" min="0" step="10000" placeholder="목표액" required>
-            <input class="inp pay-num" type="number" name="benefitAmt" min="0" step="1000" placeholder="예상 혜택">
-            <button class="btn ghost" type="submit">카드 추가</button>
-          </form>
-        </section>
+      const filters = `<div class="perf-filters" role="tablist">
+        <button type="button" class="perf-pill${this.ui.filter === "all" ? " on" : ""}" data-act="fx" data-mod="cards" data-op="filter" data-val="all">한눈에</button>
+        ${list.map((c, i) => `<button type="button" class="perf-pill${this.ui.filter === c.id ? " on" : ""}" data-act="fx" data-mod="cards" data-op="filter" data-val="${c.id}"><i class="perf-dot" style="background:${safeColor(c.color, i)}"></i>${DASH.esc(cardLabel(c.name))}</button>`).join("")}
+        <button type="button" class="perf-pill${this.ui.filter === "log" ? " on" : ""}" data-act="fx" data-mod="cards" data-op="filter" data-val="log">기록 (${logs.length})</button>
       </div>`;
+      const grid = `<div class="perf-grid">${shown.map((c, i) => tile(c, list.indexOf(c))).join("") || `<p class="sub">카드를 추가해 보세요.</p>`}</div>`;
+      const logList = `<section class="card"><ul class="list">${logs.map(l => {
+        const card = list.find(c => c.id === l.cardId);
+        return `<li><span class="t">${DASH.esc(card ? cardLabel(card.name) : "카드")} · ${DASH.esc(l.memo || "기록")} ${DASH.ex(l)}</span><b class="due">${wonComma(l.amount)}</b><button class="x" type="button" data-act="fx" data-mod="cards" data-op="dellog" data-id="${l.id}">✕</button></li>`;
+      }).join("") || `<li class="sub">이 달의 기록이 없어요.</li>`}</ul></section>`;
+      const draft = this.ui.draft || {};
+      const editing = this.ui.editId ? list.find(c => c.id === this.ui.editId) : null;
+      const colorVal = safeColor(draft.color || (editing && editing.color), 0);
+      const modal = this.ui.modal === "log" ? `<div class="modal-back"><form class="card modal" data-form="fx" data-mod="cards" data-op="addlog">
+          <div class="card-h"><h2>기록 추가</h2><button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="closemodal">닫기</button></div>
+          <div class="stack">
+            <select class="inp" name="cardId" aria-label="카드" required>${list.map(c => `<option value="${c.id}">${DASH.esc(cardLabel(c.name))}</option>`).join("")}</select>
+            <input class="inp" type="number" name="amount" min="0" step="1" placeholder="사용 금액" required>
+            <input class="inp" name="memo" maxlength="40" placeholder="메모">
+            <button class="btn" type="submit">저장</button>
+          </div>
+        </form></div>` : this.ui.modal === "card" ? `<div class="modal-back"><form class="card modal" data-form="fx" data-mod="cards" data-op="${editing ? "editcard" : "addcard"}" data-id="${editing ? editing.id : ""}">
+          <div class="card-h"><h2>${editing ? "카드 편집" : "카드 추가"}</h2><button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="closemodal">닫기</button></div>
+          <div class="stack">
+            <input class="inp" name="name" maxlength="40" placeholder="카드명" required value="${DASH.esc(draft.name != null ? draft.name : (editing ? editing.name : ""))}">
+            <input class="inp" type="number" name="goal" min="0" step="1000" placeholder="월 실적 목표액" required value="${draft.goal != null ? draft.goal : (editing ? editing.goal : "")}">
+            <input class="inp" type="number" name="benefitRate" min="0" max="100" step="0.1" placeholder="예상 혜택률 %" value="${draft.benefitRate != null ? draft.benefitRate : (editing ? editing.benefitRate || "" : "")}">
+            <input class="inp" type="number" name="benefitAmt" min="0" step="1" placeholder="혜택 금액 (원)" value="${draft.benefitAmt != null ? draft.benefitAmt : (editing ? editing.benefitAmt : "")}">
+            <input class="inp" name="benefitMemo" maxlength="40" placeholder="혜택 메모" value="${DASH.esc(draft.benefitMemo != null ? draft.benefitMemo : (editing ? editing.benefitMemo || "" : ""))}">
+            <div class="color-row">
+              ${CARD_COLORS.map(c => `<button type="button" class="swatch${c.toLowerCase() === String(colorVal).toLowerCase() ? " on" : ""}" style="background:${c}" data-act="fx" data-mod="cards" data-op="swatch" data-val="${c}" aria-label="${c}"></button>`).join("")}
+              <input class="color-input" type="color" name="color" value="${colorVal}" aria-label="카드 포인트 컬러">
+            </div>
+            <button class="btn" type="submit">저장</button>
+            ${editing ? `<button type="button" class="btn ghost" data-act="fx" data-mod="cards" data-op="delcard" data-id="${editing.id}">카드 삭제</button>` : ""}
+          </div>
+        </form></div>` : "";
+      return `<div class="stack perf-page">
+        <section class="card perf-head">
+          <div class="perf-head-row">
+            <div class="perf-brand">
+              <span class="perf-orb" aria-hidden="true">${cardGlyph}</span>
+              <div class="month-nav">
+                <button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="prev" aria-label="이전 달">‹</button>
+                <strong>${y}.${m}</strong>
+                <button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="next" aria-label="다음 달">›</button>
+              </div>
+              <h2>${DASH.esc(owner)}의 카드실적</h2>
+            </div>
+            <div class="perf-head-actions">
+              <button type="button" class="btn sm" data-act="fx" data-mod="cards" data-op="openlog">+ 기록</button>
+              <button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="opencard">+ 카드</button>
+            </div>
+          </div>
+        </section>
+        <section class="card perf-sum">
+          <div class="perf-sum-row">
+            <div class="perf-emblem" aria-hidden="true">${cardGlyph}</div>
+            <div class="perf-metrics">
+              <div><span>이번 달 사용</span><b>${wonComma(total)}</b></div>
+              <div><span>예상 혜택</span><b class="benefit-pill">${wonComma(benefit)}</b></div>
+              <div><span>남은 미션</span><b>${leftN}개</b></div>
+            </div>
+          </div>
+          <p class="perf-benefit-line">${benefitLine || "카드별 예상 혜택이 여기에 모여요."}</p>
+        </section>
+        ${filters}
+        <section class="card perf-banner">
+          <span class="perf-banner-ic" aria-hidden="true">${cardGlyph}</span>
+          <p>${remainLine || "목표까지 남은 금액이 여기에 모여요."}</p>
+        </section>
+        ${this.ui.filter === "log" ? logList : grid}
+        ${modal}
+      </div>`;
+    },
+    readCard(v, fallbackColor) {
+      const goal = num(v.goal);
+      const rate = Math.min(100, Math.max(0, Number(v.benefitRate) || 0));
+      let benefitAmt = num(v.benefitAmt);
+      if (!benefitAmt && rate && goal) benefitAmt = Math.round(goal * rate / 100);
+      const color = safeColor(v.color || fallbackColor, 0);
+      return {
+        name: (v.name || "").trim().slice(0, 40),
+        goal,
+        benefitAmt,
+        benefitRate: rate,
+        benefitMemo: (v.benefitMemo || "").trim().slice(0, 40),
+        color
+      };
     },
     handle(kind, el, api, v) {
       const S = api.S;
@@ -131,29 +197,47 @@
       if (op === "prev") this.ui.month = DASH.shiftMonth(this.ui.month || monthNow(), -1);
       else if (op === "next") this.ui.month = DASH.shiftMonth(this.ui.month || monthNow(), 1);
       else if (op === "filter") this.ui.filter = el.dataset.val || "all";
-      else if (op === "showlog") this.ui.filter = "log";
+      else if (op === "openlog") { this.ui.modal = "log"; this.ui.draft = null; }
+      else if (op === "opencard") { this.ui.modal = "card"; this.ui.editId = ""; this.ui.draft = { color: "#007AFF" }; }
+      else if (op === "editopen") {
+        const c = (S.cards || []).find(x => x.id === el.dataset.id);
+        if (!c) return false;
+        this.ui.modal = "card";
+        this.ui.editId = c.id;
+        this.ui.draft = { name: c.name, goal: c.goal, benefitAmt: c.benefitAmt, benefitRate: c.benefitRate || "", benefitMemo: c.benefitMemo || "", color: c.color };
+      }
+      else if (op === "closemodal") { this.ui.modal = ""; this.ui.editId = ""; this.ui.draft = null; }
+      else if (op === "swatch") {
+        const form = el.closest("form");
+        const draft = form ? Object.fromEntries(new FormData(form)) : {};
+        draft.color = el.dataset.val;
+        this.ui.draft = draft;
+        this.ui.modal = "card";
+      }
       else if (op === "delcard") {
-        S.cards = S.cards.filter(c => c.id !== el.dataset.id);
-        S.cardLogs = S.cardLogs.filter(l => l.cardId !== el.dataset.id);
-        if (this.ui.filter === el.dataset.id) this.ui.filter = "all";
+        const id = el.dataset.id || this.ui.editId;
+        S.cards = S.cards.filter(c => c.id !== id);
+        S.cardLogs = S.cardLogs.filter(l => l.cardId !== id);
+        if (this.ui.filter === id) this.ui.filter = "all";
+        this.ui.modal = ""; this.ui.editId = ""; this.ui.draft = null;
       }
       else if (op === "dellog") S.cardLogs = S.cardLogs.filter(l => l.id !== el.dataset.id);
       else if (op === "addcard" && v) {
-        const name = (v.name || "").trim().slice(0, 40);
-        if (!name) return false;
-        S.cards.push({ id: DASH.uid(), name, goal: num(v.goal), benefitAmt: num(v.benefitAmt), example: false });
+        const row = this.readCard(v, "#007AFF");
+        if (!row.name) return false;
+        S.cards.push(Object.assign({ id: DASH.uid(), example: false }, row));
+        this.ui.modal = ""; this.ui.draft = null;
       }
       else if (op === "editcard" && v) {
         const c = S.cards.find(x => x.id === el.dataset.id);
         if (!c) return false;
-        c.name = (v.name || c.name).trim().slice(0, 40);
-        c.goal = num(v.goal);
-        c.benefitAmt = num(v.benefitAmt);
-        c.example = false;
+        Object.assign(c, this.readCard(v, c.color), { example: false });
+        this.ui.modal = ""; this.ui.editId = ""; this.ui.draft = null;
       }
       else if (op === "addlog" && v) {
         if (!v.cardId || !S.cards.some(c => c.id === v.cardId)) return false;
         S.cardLogs.push({ id: DASH.uid(), cardId: v.cardId, month: this.ui.month || monthNow(), amount: num(v.amount), memo: (v.memo || "").trim().slice(0, 40), example: false });
+        this.ui.modal = "";
         this.ui.filter = "log";
       }
       else return false;

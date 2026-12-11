@@ -6,13 +6,31 @@
   const uid = () => "x" + Math.random().toString(36).slice(2, 9);
   const OLD_ROUTINE_IDS = new Set(["r1", "r2", "r3", "r4", "r5", "r6", "r7"]);
 
-  const NAV_ITEMS = (D.navItems && D.navItems.length) ? D.navItems : [
+  const baseNav = (D.navItems && D.navItems.length) ? D.navItems.slice() : [
     { id: "home", icon: "🏠", label: "홈" },
     { id: "routine", icon: "⏰", label: "하루 루틴" },
     { id: "blog", icon: "📝", label: "블로그" },
     { id: "wedding", icon: "💍", label: "결혼 준비" },
     { id: "move", icon: "🏡", label: "입주 일정" },
     { id: "market", icon: "📈", label: "시장 브리핑" }
+  ];
+  (window.DASH_MODULES || []).forEach(m => {
+    if (!m || m.nav === false || !m.id || !m.label) return;
+    if (!baseNav.some(i => i.id === m.id)) baseNav.push({ id: m.id, label: m.label, icon: "•" });
+  });
+  const NAV_ITEMS = baseNav;
+  const NAV_GROUPS = [
+    { label: "오늘", ids: ["home", "routine"] },
+    { label: "재무·소비", ids: ["cards", "nospend", "subs", "impulse"] },
+    { label: "생활·케어", ids: ["fridge", "beauty", "pet"] },
+    { label: "프로젝트", ids: ["blog", "wedding", "move", "market"] }
+  ];
+  const MOBILE_TABS = [
+    { id: "home", label: "홈" },
+    { id: "cards", label: "카드" },
+    { id: "fridge", label: "냉장고" },
+    { id: "blog", label: "블로그" },
+    { id: "menu", label: "전체 메뉴" }
   ];
   const NAV_IDS = NAV_ITEMS.map(i => i.id);
   const navMeta = id => NAV_ITEMS.find(i => i.id === id) || { id, icon: "•", label: id };
@@ -24,6 +42,14 @@
       wedding: '<path d="M12 19.2s-6.4-3.9-6.4-7.7a3.5 3.5 0 0 1 6.4-1.9 3.5 3.5 0 0 1 6.4 1.9c0 3.8-6.4 7.7-6.4 7.7Z"/>',
       move: '<path d="M3.8 8.2 12 4.2l8.2 4L12 12.2 3.8 8.2Z"/><path d="M3.8 8.2V16L12 20l8.2-4V8.2"/><path d="M12 12.2V20"/>',
       market: '<path d="M4 19.5V5"/><path d="M4 19.5h16"/><path d="M7.2 15.2 10.6 11l3 2.4 4.2-5.2"/><path d="M14.2 8.2H17.8v3.6"/>',
+      cards: '<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M3.5 10h17"/>',
+      nospend: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/>',
+      subs: '<path d="M6 7h12v3.5H6zM6 13.5h12V17H6z"/>',
+      impulse: '<circle cx="12" cy="12" r="8"/><path d="M10 9.5v5M14 9.5v5"/>',
+      fridge: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6.5v1.5M9 13.5v3"/>',
+      beauty: '<path d="M9 3h6v3.5H9zM8 6.5h8l.8 14H7.2z"/>',
+      pet: '<circle cx="7.2" cy="8" r="1.7"/><circle cx="12" cy="6.2" r="1.7"/><circle cx="16.8" cy="8" r="1.7"/><path d="M8.2 13.2c.4 2.6 1.8 4.2 3.8 4.2s3.4-1.6 3.8-4.2c-1 .8-2.3 1.2-3.8 1.2s-2.8-.4-3.8-1.2z"/>',
+      menu: '<path d="M5 7h14M5 12h14M5 17h14"/>',
       pin: '<path d="M9 4h6"/><path d="M10 4 9.2 9.2 6.4 11.4V13h11.2v-1.6L14.8 9.2 14 4"/><path d="M12 13v7"/>',
       mark: '<circle cx="12" cy="12" r="3.2"/>'
     };
@@ -41,17 +67,39 @@
     state.navOrder = order;
     return state;
   }
+  function navButton(id, label, on, withPin) {
+    const pinned = (S.navPinned || []).includes(id);
+    return `<div class="nav-item${on ? " active" : ""}${pinned ? " pinned" : ""}" data-id="${esc(id)}">
+      <button type="button" class="nav-go" data-view="${esc(id)}"><span class="ic">${icon(id)}</span><span class="lb">${esc(label || navMeta(id).label)}</span></button>
+      ${withPin ? `<button type="button" class="nav-pin" data-id="${esc(id)}" aria-label="${pinned ? "고정 해제" : "메뉴 고정"}" aria-pressed="${pinned ? "true" : "false"}" title="${pinned ? "고정 해제" : "위에 고정"}">${PIN_SVG}</button>` : ""}
+    </div>`;
+  }
   function renderNav() {
     const box = document.getElementById("nav-list");
     if (!box) return;
-    const pinnedSet = new Set(S.navPinned);
-    box.innerHTML = [...S.navPinned, ...S.navOrder].map(id => {
-      const m = navMeta(id), pinned = pinnedSet.has(id), on = view === id;
-      return `<div class="nav-item${on ? " active" : ""}${pinned ? " pinned" : ""}" data-view="${esc(id)}" data-id="${esc(id)}">
-        <button type="button" class="nav-go" data-view="${esc(id)}"><span class="ic">${icon(id)}</span><span class="lb">${esc(m.label)}</span></button>
-        <button type="button" class="nav-pin" data-id="${esc(id)}" aria-label="${pinned ? "고정 해제" : "메뉴 고정"}" aria-pressed="${pinned ? "true" : "false"}" title="${pinned ? "고정 해제" : "위에 고정"}">${PIN_SVG}</button>
-      </div>`;
-    }).join("");
+    const mobile = window.matchMedia("(max-width:760px)").matches;
+    if (mobile) {
+      const primary = new Set(["home", "cards", "fridge", "blog"]);
+      box.innerHTML = MOBILE_TABS.map(tab => {
+        if (tab.id === "menu") {
+          const on = !primary.has(view);
+          return `<div class="nav-item${on ? " active" : ""}"><button type="button" class="nav-go" data-view="menu"><span class="ic">${icon("menu")}</span><span class="lb">전체 메뉴</span></button></div>`;
+        }
+        return navButton(tab.id, tab.label, view === tab.id, false);
+      }).join("");
+    } else {
+      box.innerHTML = NAV_GROUPS.map(group => `<div class="nav-group"><div class="nav-label">${esc(group.label)}</div>${group.ids.filter(id => NAV_IDS.includes(id)).map(id => navButton(id, navMeta(id).label, view === id, true)).join("")}</div>`).join("");
+    }
+    const sheet = document.getElementById("sheet-body");
+    if (sheet) {
+      sheet.innerHTML = NAV_GROUPS.map(group => `<section class="sheet-sec"><h3>${esc(group.label)}</h3><div class="sheet-grid">${group.ids.filter(id => NAV_IDS.includes(id)).map(id => `<button type="button" class="sheet-item${view === id ? " on" : ""}" data-view="${esc(id)}"><span class="ic">${icon(id, 22)}</span><span>${esc(navMeta(id).label)}</span></button>`).join("")}</div></section>`).join("");
+    }
+  }
+  function setSheet(open) {
+    const back = document.getElementById("sheet-back");
+    if (!back) return;
+    back.hidden = !open;
+    document.body.classList.toggle("sheet-open", !!open);
   }
   function togglePin(id) {
     if (!NAV_IDS.includes(id)) return;
@@ -74,7 +122,8 @@
     });
   }
 
-  const DEFAULT = () => ({
+  const DEFAULT = () => {
+    const base = {
     routineWeekday: clone(D.routineWeekday || []),
     routineWeekend: clone(D.routineWeekend || []),
     routineSplit: true,
@@ -92,8 +141,12 @@
     navPinned: [],
     calMemos: {},
     weddingPay: [],
-    movePay: []
-  });
+    movePay: [],
+    theme: "light"
+  };
+    (window.DASH_MODULES || []).forEach(mod => { if (mod.defaults) Object.assign(base, mod.defaults()); });
+    return base;
+  };
   const clampPct = v => Math.min(100, Math.max(0, Math.round(Number(v) || 0)));
   const LEGACY_MOVE = new Set(["h1", "h2", "h3", "h4"]);
 
@@ -146,6 +199,8 @@
     state.calMemos = normalizeCalMemos(state.calMemos);
     state.weddingPay = normalizePays(state.weddingPay);
     state.movePay = normalizePays(state.movePay);
+    state.theme = state.theme === "dark" ? "dark" : "light";
+    (window.DASH_MODULES || []).forEach(mod => { if (mod.normalize) mod.normalize(state); });
     syncNav(state);
     return state;
   }
@@ -201,6 +256,26 @@
       b.textContent = editAll ? "편집 마치기" : "전체 편집";
       b.classList.toggle("ghost", !editAll);
     }
+    applyTheme();
+  }
+  function applyTheme() {
+    const dark = S && S.theme === "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#000000" : "#F2F2F7");
+    const btn = document.getElementById("theme-toggle");
+    if (btn) {
+      btn.setAttribute("aria-label", dark ? "라이트 모드로 전환" : "다크 모드로 전환");
+      btn.setAttribute("aria-pressed", dark ? "true" : "false");
+    }
+  }
+  function featureApi() {
+    return { S, esc, uid, isEdit, editBtn };
+  }
+  function runFeature(kind, el, v) {
+    const mod = (window.DASH_MODULES || []).find(m => m.id === (el.dataset && el.dataset.mod));
+    if (!mod || !mod.handle) return false;
+    return mod.handle(kind, el, featureApi(), v);
   }
 
   // ---- routine
@@ -788,6 +863,7 @@
       const desc = [c.site, c.status, c.offer, c.memo].filter(Boolean).join("\n");
       events.push(vevent("camp-" + h.toString(16) + "@seungmi-dashboard", "체험단 마감 · " + name, desc, icsDate(ymd), icsDate(nextYmd(ymd)), false));
     });
+    (window.DASH_ICS || []).forEach(fn => { try { (fn(S) || []).forEach(lines => events.push(lines)); } catch (err) {} });
     const zone = ["BEGIN:VTIMEZONE", "TZID:Asia/Seoul", "X-LIC-LOCATION:Asia/Seoul", "BEGIN:STANDARD", "TZOFFSETFROM:+0900", "TZOFFSETTO:+0900", "TZNAME:KST", "DTSTART:19700101T000000", "END:STANDARD", "END:VTIMEZONE"];
     const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Seungmi Dashboard//KO", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:승미 대시보드", "X-WR-TIMEZONE:Asia/Seoul"].concat(zone, events.flat(), ["END:VCALENDAR"]);
     return lines.map(icsFold).join("\r\n") + "\r\n";
@@ -955,7 +1031,8 @@
       const m = S.revenue.find(r => r.month === curMonth());
       const emptyMsg = st.empty ? `${part.label} 루틴을 아직 만들지 않았어요` : st.next ? `다음: ${esc(st.next.time)} ${esc(st.next.title)}` : "모두 완료";
       const ic = name => `<span class="widget-ic">${icon(name, 16)}</span>`;
-      return `<div class="grid home-sum">
+      const extra = (window.DASH_MODULES || []).filter(m => m.homeHtml).map(m => m.homeHtml(featureApi())).join("");
+      return extra + `<div class="grid home-sum">
         <section class="card"><div class="card-h"><h2>${ic("routine")}오늘 루틴</h2><span class="pill-tag">${part.label}${st.total ? ` · ${st.done}/${st.total}` : ""}</span></div><div class="big">${st.empty ? "—" : st.pct}${st.empty ? "" : "<small>%</small>"}</div>${st.empty ? "" : `<div class="bar"><i style="width:${st.pct}%"></i></div>`}<div class="sub">${emptyMsg}</div></section>
         <section class="card"><div class="card-h"><h2>${ic("wedding")}결혼식</h2><span class="pill-tag">${(S.wedding.date || "").replace(/-/g, ".")}</span></div><div class="big">${dday(S.wedding.date)}</div><div class="sub">${esc(S.wedding.venue || "")}</div></section>
         <section class="card"><div class="card-h"><h2>${ic("move")}입주</h2><span class="pill-tag">${(S.moveIn.date || "").slice(0, 7).replace("-", ".")}경</span></div><div class="big">${dday(S.moveIn.date)}</div><div class="sub">대략 기준일 ${(S.moveIn.date || "").replace(/-/g, ".")}</div></section>
@@ -969,6 +1046,10 @@
     move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${payCard("movePay", "입주 분담")}${moveChecklistCard()}</div>`,
     market: () => marketView()
   };
+  (window.DASH_MODULES || []).forEach(mod => {
+    if (!mod.id || typeof mod.render !== "function" || mod.nav === false) return;
+    views[mod.id] = () => mod.render(featureApi());
+  });
 
   // ---- render & events
   let view = (location.hash || "#home").slice(1);
@@ -984,7 +1065,9 @@
     if (pin) { e.preventDefault(); togglePin(pin.dataset.id); return; }
     if (navIgnoreClick) { navIgnoreClick = false; e.preventDefault(); return; }
     const b = e.target.closest(".nav-item, .nav-go"); if (!b) return;
-    const id = b.dataset.view; if (!id || !views[id]) return;
+    const id = b.dataset.view;
+    if (id === "menu") { setSheet(true); return; }
+    if (!id || !views[id]) return;
     view = id; location.hash = view; render();
     const mobileNav = window.matchMedia("(max-width:760px)").matches;
     const shell = document.getElementById("shell");
@@ -1019,6 +1102,7 @@
       try { drag.el.setPointerCapture(drag.pointerId); } catch (err) {}
     };
     box.addEventListener("pointerdown", e => {
+      if (e.target.closest(".nav-group") || window.matchMedia("(max-width:760px)").matches) return;
       if (e.button != null && e.button !== 0) return;
       if (e.target.closest(".nav-pin")) return;
       const item = e.target.closest(".nav-item");
@@ -1085,6 +1169,12 @@
     else if (a === "bname") { const v = t.value.trim(); if (v) S.blogName = v; }
     else if (a === "paychk") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.done = t.checked; }
     else if (a === "paytitle") { const v = t.value.trim().slice(0, 80), item = find(S[t.dataset.list], t.dataset.id); if (item && v) item.title = v; }
+    else if (a === "fx") {
+      const res = runFeature("change", t);
+      if (!res) return;
+      save(); render();
+      return;
+    }
     else if (a === "calmemoedit") {
       const ymd = t.dataset.ymd, v = t.value.trim().slice(0, 80);
       const items = memoItems(ymd);
@@ -1145,12 +1235,23 @@
     else if (a === "campfilter") campaignFilter = t.dataset.filter || "all";
     else if (a === "paydel") { if (t.dataset.list === "weddingPay" || t.dataset.list === "movePay") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id); }
     else if (a === "ics") { downloadIcs(); return; }
+    else if (a === "fx") {
+      const res = runFeature("click", t);
+      if (res === "silent") { save(); return; }
+      if (res) { save(); render(); }
+      return;
+    }
     else return;
     save(); render();
   });
   root.addEventListener("submit", e => {
     e.preventDefault();
     const f = e.target, n = f.dataset.form, v = Object.fromEntries(new FormData(f));
+    if (n === "fx") {
+      runFeature("submit", f, v);
+      save(); render();
+      return;
+    }
     if (n === "routine") {
       const key = f.dataset.kind === "weekend" ? "routineWeekend" : "routineWeekday";
       const title = (v.title || "").trim(); if (!title || !v.time) return;
@@ -1278,6 +1379,33 @@
     window.addEventListener("scroll", onScroll, { passive: true });
     shell.addEventListener("scroll", onScroll, { passive: true });
   })();
+
+  const themeBtn = document.getElementById("theme-toggle");
+  if (themeBtn) themeBtn.addEventListener("click", () => {
+    S.theme = S.theme === "dark" ? "light" : "dark";
+    save();
+    applyTheme();
+  });
+  const sheetBack = document.getElementById("sheet-back");
+  if (sheetBack) {
+    sheetBack.addEventListener("click", e => {
+      if (e.target === sheetBack || e.target.closest("#sheet-close")) { setSheet(false); return; }
+      const b = e.target.closest("[data-view]");
+      if (!b || !views[b.dataset.view]) return;
+      view = b.dataset.view;
+      location.hash = view;
+      setSheet(false);
+      render();
+      window.scrollTo(0, 0);
+      const shell = document.getElementById("shell");
+      if (shell) shell.scrollTo(0, 0);
+    });
+  }
+  document.addEventListener("keydown", e => {
+    const back = document.getElementById("sheet-back");
+    if (e.key === "Escape" && back && !back.hidden) setSheet(false);
+  });
+  window.addEventListener("resize", () => renderNav());
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 

@@ -1,9 +1,12 @@
-const CACHE = "seungmi-dashboard-v1";
+const CACHE = "seungmi-dashboard-v2";
 const SHELL = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
+  "./features/shared.js",
+  "./features/money.js",
+  "./features/life.js",
   "./manifest.webmanifest",
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",

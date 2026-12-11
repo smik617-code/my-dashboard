@@ -1,6 +1,24 @@
 {
   "campaigns": [
     {
+      "site": "강남맛집",
+      "campaign": "치플레",
+      "status": "선정",
+      "announceDate": "",
+      "reviewDeadline": "",
+      "offer": "",
+      "memo": "2026-12-12 승미 알림, 마감일 확인 중"
+    },
+    {
+      "site": "네이버 브랜드커넥트",
+      "campaign": "생귄",
+      "status": "선정",
+      "announceDate": "",
+      "reviewDeadline": "",
+      "offer": "",
+      "memo": "2026-12-12 승미 알림, 마감일 확인 중"
+    },
+    {
       "site": "직접 제안",
       "campaign": "프로티너",
       "status": "선정",

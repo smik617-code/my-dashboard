@@ -90,7 +90,9 @@
     blogName: D.blogName,
     navOrder: NAV_IDS.slice(),
     navPinned: [],
-    calMemos: {}
+    calMemos: {},
+    weddingPay: [],
+    movePay: []
   });
   const clampPct = v => Math.min(100, Math.max(0, Math.round(Number(v) || 0)));
   const LEGACY_MOVE = new Set(["h1", "h2", "h3", "h4"]);
@@ -142,6 +144,8 @@
     if (!state.moveIn || !state.moveIn.date) state.moveIn = clone(D.moveIn);
     if (!state.blogName) state.blogName = D.blogName;
     state.calMemos = normalizeCalMemos(state.calMemos);
+    state.weddingPay = normalizePays(state.weddingPay);
+    state.movePay = normalizePays(state.movePay);
     syncNav(state);
     return state;
   }
@@ -312,6 +316,7 @@
       <div class="card-h">
         <h2>${y}년 ${m}월</h2>
         <div class="card-actions">
+          <button type="button" class="btn ghost sm" data-act="ics">캘린더 파일</button>
           <a class="btn ghost sm" href="https://timetreeapp.com/" target="_blank" rel="noopener noreferrer">타임트리 열기</a>
           <button type="button" class="btn ghost sm" data-act="calprev" aria-label="이전 달">이전</button>
           <button type="button" class="btn ghost sm" data-act="calnext" aria-label="다음 달">다음</button>
@@ -541,7 +546,7 @@
     const pill = (soonN || lateN) ? `확인할 마감 ${soonN + lateN}건` : `진행 ${active}건`;
     const hint = `<p class="sub camp-hint">마감 3일 이내는 주황, 지난 마감은 빨강으로 표시해요. 날짜는 한국 시간 기준이고, 목록은 <code>data/campaigns.json</code>만 수정하면 바뀌어요.</p>`;
     if (!list.length) {
-      return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">0건</span></div></div>
+      return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">0건</span>${icsBtn()}</div></div>
         ${hint}<div class="info">아직 등록된 체험단이 없어요. <code>data/campaigns.json</code>에 항목을 추가하면 여기에 보여요.</div></section>`;
     }
     const plain = html => String(html).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
@@ -570,7 +575,7 @@
       </article>`;
     }).join("")}</div>`;
     const body = shown.length ? `${table}${cards}` : `<div class="info">이 조건에 해당하는 체험단이 없어요.</div>`;
-    return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${esc(pill)}</span></div></div>
+    return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${esc(pill)}</span>${icsBtn()}</div></div>
       ${campaignFilterBar()}${hint}${body}</section>`;
   }
 
@@ -591,9 +596,223 @@
       <ul class="list" style="margin-top:8px">${rows || '<li class="sub">항목을 추가해 보세요.</li>'}</ul>
       ${on ? `<form class="row-add" data-form="${formName}"><input class="inp grow" name="title" placeholder="할 일 추가" required>${withTip ? '<input class="inp" name="tip" placeholder="메모 (선택)">' : ""}<input class="inp" name="due" placeholder="기한 (예: 2027-01-31)" style="width:170px"><button class="btn">추가</button></form>` : ""}</section>`;
   }
+  const PARTNER = "윤택";
+  const payDoneOpen = {};
+  function normalizePays(src) {
+    if (!Array.isArray(src)) return [];
+    return src.filter(x => x && typeof x === "object").map(x => ({
+      id: String(x.id || uid()),
+      title: String(x.title || "").trim().slice(0, 80),
+      mine: Math.max(0, Math.round(Number(x.mine) || 0)),
+      partner: Math.max(0, Math.round(Number(x.partner) || 0)),
+      done: !!x.done
+    })).filter(x => x.title);
+  }
+  function wonKo(n) {
+    n = Math.round(Number(n) || 0);
+    if (!n) return "0원";
+    const sign = n < 0 ? "-" : "";
+    n = Math.abs(n);
+    const eok = Math.floor(n / 1e8);
+    const man = Math.floor((n % 1e8) / 1e4);
+    const rest = n % 1e4;
+    const parts = [];
+    if (eok) parts.push(eok.toLocaleString("ko-KR") + "억");
+    if (man) parts.push(man.toLocaleString("ko-KR") + "만");
+    if (rest) parts.push(rest.toLocaleString("ko-KR"));
+    return sign + parts.join(" ") + " 원";
+  }
+  function payTotals(listKey) {
+    const arr = S[listKey] || [];
+    return arr.reduce((a, i) => {
+      a.mine += i.mine || 0;
+      a.partner += i.partner || 0;
+      return a;
+    }, { mine: 0, partner: 0, sum: 0 });
+  }
+  function syncPayTotals(listKey) {
+    const tot = payTotals(listKey);
+    tot.sum = tot.mine + tot.partner;
+    document.querySelectorAll(`[data-pay-mine="${listKey}"]`).forEach(el => { el.textContent = wonKo(tot.mine); });
+    document.querySelectorAll(`[data-pay-partner="${listKey}"]`).forEach(el => { el.textContent = wonKo(tot.partner); });
+    document.querySelectorAll(`[data-pay-sum="${listKey}"]`).forEach(el => { el.textContent = wonKo(tot.sum); });
+    (S[listKey] || []).forEach(i => {
+      document.querySelectorAll(`[data-pay-row="${CSS.escape(i.id)}"]`).forEach(el => { el.textContent = wonKo((i.mine || 0) + (i.partner || 0)); });
+    });
+  }
+  function payRow(listKey, i, on) {
+    const sum = (i.mine || 0) + (i.partner || 0);
+    return `<li class="pay-row${i.done ? " is-done" : ""}">
+      <input type="checkbox" class="chk" data-act="paychk" data-list="${listKey}" data-id="${i.id}" ${i.done ? "checked" : ""} aria-label="납부 완료">
+      <div class="pay-main">
+        ${on ? `<input class="inp edit-inline" data-act="paytitle" data-list="${listKey}" data-id="${i.id}" value="${esc(i.title)}" maxlength="80">` : `<div class="t ${i.done ? "done" : ""}">${esc(i.title)}</div>`}
+        <div class="pay-amts">
+          <label>${esc(D.owner)}<input class="inp pay-num" type="number" min="0" step="10000" inputmode="numeric" data-act="payamt" data-field="mine" data-list="${listKey}" data-id="${i.id}" value="${i.mine || 0}" aria-label="${esc(D.owner)} 금액"></label>
+          <label>${esc(PARTNER)}<input class="inp pay-num" type="number" min="0" step="10000" inputmode="numeric" data-act="payamt" data-field="partner" data-list="${listKey}" data-id="${i.id}" value="${i.partner || 0}" aria-label="${esc(PARTNER)} 금액"></label>
+        </div>
+        <div class="pay-ko" data-pay-row="${esc(i.id)}">${wonKo(sum)}</div>
+      </div>
+      ${on ? `<button class="x" type="button" data-act="paydel" data-list="${listKey}" data-id="${i.id}" title="삭제">✕</button>` : ""}
+    </li>`;
+  }
+  function payCard(listKey, title) {
+    const on = isEdit(listKey);
+    const arr = S[listKey] || [];
+    const openItems = arr.filter(i => !i.done);
+    const doneItems = arr.filter(i => i.done);
+    const tot = payTotals(listKey);
+    tot.sum = tot.mine + tot.partner;
+    const doneBlock = doneItems.length ? `<details class="pay-done rev-fold" data-list="${listKey}"${payDoneOpen[listKey] ? " open" : ""}>
+      <summary>완료 ${doneItems.length}건</summary>
+      <ul class="list pay-list">${doneItems.map(i => payRow(listKey, i, on)).join("")}</ul>
+    </details>` : "";
+    return `<section class="card pay-card">
+      <div class="card-h"><h2>${esc(title)}</h2><div class="card-actions"><span class="pill-tag" data-pay-sum="${listKey}">${wonKo(tot.sum)}</span>${editBtn(listKey)}</div></div>
+      <div class="pay-totals">
+        <div><span>${esc(D.owner)}</span><b data-pay-mine="${listKey}">${wonKo(tot.mine)}</b></div>
+        <div><span>${esc(PARTNER)}</span><b data-pay-partner="${listKey}">${wonKo(tot.partner)}</b></div>
+        <div><span>합계</span><b data-pay-sum="${listKey}">${wonKo(tot.sum)}</b></div>
+      </div>
+      <ul class="list pay-list">${openItems.map(i => payRow(listKey, i, on)).join("") || '<li class="sub">진행 중인 분담 항목이 없어요.</li>'}</ul>
+      ${doneBlock}
+      ${on ? `<form class="row-add" data-form="pay" data-list="${listKey}">
+        <input class="inp grow" name="title" placeholder="항목 이름 (예: 스드메)" maxlength="80" required>
+        <input class="inp pay-num" type="number" name="mine" min="0" step="10000" inputmode="numeric" placeholder="${esc(D.owner)} 금액" aria-label="${esc(D.owner)} 금액">
+        <input class="inp pay-num" type="number" name="partner" min="0" step="10000" inputmode="numeric" placeholder="${esc(PARTNER)} 금액" aria-label="${esc(PARTNER)} 금액">
+        <button class="btn" type="submit">추가</button>
+      </form>` : `<p class="sub pay-note">금액은 이 브라우저에만 저장돼요. 편집에서 항목을 넣고 지울 수 있어요.</p>`}
+    </section>`;
+  }
+  function timeProgress(target, yearsBack) {
+    const start = shiftYmd(target, -yearsBack);
+    if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(String(target || ""))) return { pct: 0, start: "" };
+    const total = dayNum(target) - dayNum(start);
+    const elapsed = dayNum(kst().ymd) - dayNum(start);
+    const pct = total <= 0 ? 100 : Math.min(100, Math.max(0, Math.round(elapsed / total * 100)));
+    return { pct, start };
+  }
+  function shiftYmd(ymd, years) {
+    const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return "";
+    const dt = new Date(Date.UTC(+m[1] + years, +m[2] - 1, +m[3]));
+    return ymdUTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  }
+  function progressBlock(label, target, yearsBack) {
+    const prog = timeProgress(target, yearsBack);
+    const startLabel = (prog.start || "").replace(/-/g, ".");
+    return `<div class="progress-label"><span>${label}</span><strong>${prog.pct}%</strong></div>
+      <div class="bar"><i style="width:${prog.pct}%"></i></div>
+      ${startLabel ? `<p class="sub dday-note">${startLabel}부터 이날까지 지난 비율이에요.</p>` : ""}`;
+  }
+  function icsBtn() {
+    return `<button type="button" class="btn ghost sm" data-act="ics">캘린더 파일</button>`;
+  }
+  function icsEscape(s) {
+    return String(s || "").replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  }
+  function icsFold(line) {
+    const enc = new TextEncoder();
+    const out = [];
+    let rest = line, first = true;
+    while (rest) {
+      let take = rest.length;
+      const limit = first ? 73 : 72;
+      while (take > 1 && enc.encode(rest.slice(0, take)).length > limit) take -= 1;
+      out.push((first ? "" : " ") + rest.slice(0, take));
+      rest = rest.slice(take);
+      first = false;
+    }
+    return out.join("\r\n");
+  }
+  function icsStamp() {
+    return new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  }
+  function asYmd(v) {
+    const s = String(v || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    if (/^\d{4}-\d{2}$/.test(s)) return s + "-01";
+    return "";
+  }
+  function icsDate(ymd) { return ymd.replace(/-/g, ""); }
+  function nextYmd(ymd) {
+    const [y, m, d] = ymd.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + 1));
+    return ymdUTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  }
+  function wallParts(ymd, time, plusHours) {
+    const [y, m, d] = ymd.split("-").map(Number);
+    const [hh, mm] = String(time || "12:00").split(":").map(n => parseInt(n, 10) || 0);
+    const dt = new Date(Date.UTC(y, m - 1, d, hh + (plusHours || 0), mm));
+    return ymdUTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()).replace(/-/g, "") + "T" + pad2(dt.getUTCHours()) + pad2(dt.getUTCMinutes()) + "00";
+  }
+  function vevent(uid, summary, description, start, end, timed) {
+    const lines = [
+      "BEGIN:VEVENT",
+      "UID:" + uid,
+      "DTSTAMP:" + icsStamp(),
+      timed ? "DTSTART;TZID=Asia/Seoul:" + start : "DTSTART;VALUE=DATE:" + start,
+      timed ? "DTEND;TZID=Asia/Seoul:" + end : "DTEND;VALUE=DATE:" + end,
+      "SUMMARY:" + icsEscape(summary)
+    ];
+    if (description) lines.push("DESCRIPTION:" + icsEscape(description));
+    lines.push("END:VEVENT");
+    return lines;
+  }
+  function buildIcs(campaigns) {
+    const events = [];
+    const w = S.wedding || {};
+    if (asYmd(w.date)) {
+      events.push(vevent("wedding-ceremony@seungmi-dashboard", "결혼식" + (w.venue ? " · " + w.venue : ""), "승미 대시보드", wallParts(w.date, w.time || "12:00", 0), wallParts(w.date, w.time || "12:00", 2), true));
+    }
+    (S.weddingTodo || []).forEach(item => {
+      const ymd = asYmd(item.due);
+      if (!ymd || !item.title) return;
+      events.push(vevent("wedding-" + item.id + "@seungmi-dashboard", "결혼 준비 · " + item.title, item.done ? "완료" : "", icsDate(ymd), icsDate(nextYmd(ymd)), false));
+    });
+    const move = S.moveIn || {};
+    if (asYmd(move.date)) {
+      events.push(vevent("move-in@seungmi-dashboard", "입주" + (move.place ? " · " + move.place : ""), move.note || "승미 대시보드", icsDate(move.date), icsDate(nextYmd(move.date)), false));
+    }
+    (S.moveTodo || []).forEach(item => {
+      const ymd = asYmd(item.due);
+      if (!ymd || !item.title) return;
+      events.push(vevent("move-" + item.id + "@seungmi-dashboard", "입주 준비 · " + item.title, item.tip || "", icsDate(ymd), icsDate(nextYmd(ymd)), false));
+    });
+    (campaigns || []).forEach(c => {
+      const ymd = asYmd(c && c.reviewDeadline);
+      if (!ymd) return;
+      const name = String(c.campaign || "체험단").trim();
+      let h = 0;
+      const key = [c.site, name, ymd].join("|");
+      for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+      const desc = [c.site, c.status, c.offer, c.memo].filter(Boolean).join("\n");
+      events.push(vevent("camp-" + h.toString(16) + "@seungmi-dashboard", "체험단 마감 · " + name, desc, icsDate(ymd), icsDate(nextYmd(ymd)), false));
+    });
+    const zone = ["BEGIN:VTIMEZONE", "TZID:Asia/Seoul", "X-LIC-LOCATION:Asia/Seoul", "BEGIN:STANDARD", "TZOFFSETFROM:+0900", "TZOFFSETTO:+0900", "TZNAME:KST", "DTSTART:19700101T000000", "END:STANDARD", "END:VTIMEZONE"];
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Seungmi Dashboard//KO", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:승미 대시보드", "X-WR-TIMEZONE:Asia/Seoul"].concat(zone, events.flat(), ["END:VCALENDAR"]);
+    return lines.map(icsFold).join("\r\n") + "\r\n";
+  }
+  function saveIcsFile(text) {
+    const blob = new Blob([text], { type: "text/calendar;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "seungmi-calendar.ics";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+  function downloadIcs() {
+    const emit = list => saveIcsFile(buildIcs(list));
+    if (campaignCache && Array.isArray(campaignCache.campaigns)) { emit(campaignCache.campaigns); return; }
+    fetch("data/campaigns.json", { cache: "no-store" })
+      .then(r => r.ok ? r.json() : { campaigns: [] })
+      .then(data => emit(data && Array.isArray(data.campaigns) ? data.campaigns : []))
+      .catch(() => emit([]));
+  }
   function weddingCountCard() {
     const w = S.wedding, n = daysLeft(w.date), on = isEdit("weddingMeta");
-    return `<section class="card"><div class="card-h"><h2>결혼 준비 D-day</h2><div class="card-actions">${editBtn("weddingMeta")}</div></div>
+    return `<section class="card"><div class="card-h"><h2>결혼 준비 D-day</h2><div class="card-actions">${icsBtn()}${editBtn("weddingMeta")}</div></div>
       <div class="big">${dday(w.date)}</div>
       ${on ? `<form class="row-add meta-form" data-form="weddingMeta">
         <input class="inp" type="date" name="date" required value="${esc(w.date)}">
@@ -601,13 +820,14 @@
         <input class="inp grow" name="venue" required value="${esc(w.venue || "")}" placeholder="예식 장소">
         <button class="btn">저장</button></form>`
         : `<div class="sub" style="margin-top:6px">${esc((w.date || "").replace(/-/g, "."))} ${esc(w.time || "")} · ${esc(w.venue || "")}</div>`}
+      ${progressBlock("예식일까지", w.date, 1)}
       <div class="info">${n > 0 ? `결혼식까지 ${n}일 남았어요 (약 ${Math.floor(n / 7)}주).` : n === 0 ? "오늘이 결혼식이에요." : "결혼을 축하해요."}</div></section>`;
   }
   function moveCountCard() {
     const m = S.moveIn, n = daysLeft(m.date), pct = clampPct(S.moveBalancePct), on = isEdit("moveMeta");
     const months = n > 0 ? `기준일(${(m.date || "").replace(/-/g, ".")})까지 약 ${Math.round(n / 30.4)}개월 남았어요.` : n === 0 ? "오늘이 입주 기준일이에요." : "입주 기준일을 지났어요.";
     return `<section class="card move-hero">
-      <div class="card-h"><h2>입주까지</h2><div class="card-actions"><span class="pill-tag">대략</span>${editBtn("moveMeta")}</div></div>
+      <div class="card-h"><h2>입주까지</h2><div class="card-actions"><span class="pill-tag">대략</span>${icsBtn()}${editBtn("moveMeta")}</div></div>
       <div class="big">${dday(m.date)}</div>
       ${on ? `<form class="row-add meta-form" data-form="moveMeta">
         <input class="inp" type="date" name="date" required value="${esc(m.date)}">
@@ -615,6 +835,7 @@
         <input class="inp grow" name="place" value="${esc(m.place || "")}" placeholder="단지 이름 (동호수는 넣지 마세요)">
         <button class="btn">저장</button></form>`
         : `<div class="sub" style="margin-top:6px">${esc(m.note || "")}</div>`}
+      ${progressBlock("입주일까지", m.date, 2)}
       <div class="progress-label"><span>잔금 준비 진행률</span><strong id="balance-pct-label">${pct}%</strong></div>
       <div class="bar"><i id="balance-pct-bar" style="width:${pct}%"></i></div>
       <p class="tagline">오늘도 우리 집에 한 걸음 가까이</p>
@@ -630,7 +851,7 @@
         <input class="pct-slider" type="range" min="0" max="100" step="1" value="${pct}" data-act="mpct" data-key="${key}" aria-label="${esc(title)}">
         <input class="inp pct-num" type="number" min="0" max="100" step="1" value="${pct}" data-act="mpct" data-key="${key}" aria-label="${esc(title)} 숫자">
       </div>
-      <div class="sub">진행률만 이 브라우저에 저장돼요. 금액은 넣지 마세요.</div></section>`;
+      <div class="sub">이 막대는 진행률만 저장해요. 분담 금액은 아래 카드에, 이 브라우저에만 남아요.</div></section>`;
   }
   function moveChecklistCard() {
     const base = todoCard("moveTodo", "옵션 · 입주 준비 체크리스트", "move", "moveTodo", true);
@@ -639,7 +860,7 @@
       <div class="move-actions">
         <a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">청약당첨된 후 사이트 열기</a>
       </div>
-      <div class="info">잔금 목표액·저축액 같은 금액은 공개 주소에 넣지 않아요. 금액은 청약당첨된 후 사이트에서 관리해 주세요.</div></section>`);
+      <div class="info">체크리스트에는 금액을 넣지 않았어요. 분담 금액은 위 카드에 적으면 이 브라우저에만 저장돼요.</div></section>`);
   }
   function syncPctUI(key, pct) {
     document.querySelectorAll(`[data-pct-num="${key}"]`).forEach(el => { el.textContent = pct; });
@@ -744,8 +965,8 @@
     },
     routine: () => routineBoard(true),
     blog: () => `<div class="stack">${blogToolsCard()}${campaignSection()}${blogRevenueCard()}${sponsorCard()}</div>`,
-    wedding: () => `<div class="stack">${weddingCountCard()}${todoCard("weddingTodo", "결혼 준비 체크리스트", "wedding", "weddingTodo", false)}</div>`,
-    move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${moveChecklistCard()}</div>`,
+    wedding: () => `<div class="stack">${weddingCountCard()}${payCard("weddingPay", "결혼 준비 분담")}${todoCard("weddingTodo", "결혼 준비 체크리스트", "wedding", "weddingTodo", false)}</div>`,
+    move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${payCard("movePay", "입주 분담")}${moveChecklistCard()}</div>`,
     market: () => marketView()
   };
 
@@ -842,7 +1063,9 @@
   const root = document.getElementById("view");
   root.addEventListener("toggle", e => {
     const d = e.target;
-    if (!d || !d.classList || !d.classList.contains("rev-fold")) return;
+    if (!d || !d.classList) return;
+    if (d.classList.contains("pay-done")) { payDoneOpen[d.dataset.list] = !!d.open; return; }
+    if (!d.classList.contains("rev-fold")) return;
     revenueOpen = !!d.open;
   }, true);
   root.addEventListener("change", e => {
@@ -860,6 +1083,8 @@
     else if (a === "tdue") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.due = t.value.trim(); }
     else if (a === "ttip") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.tip = t.value.trim(); }
     else if (a === "bname") { const v = t.value.trim(); if (v) S.blogName = v; }
+    else if (a === "paychk") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.done = t.checked; }
+    else if (a === "paytitle") { const v = t.value.trim().slice(0, 80), item = find(S[t.dataset.list], t.dataset.id); if (item && v) item.title = v; }
     else if (a === "calmemoedit") {
       const ymd = t.dataset.ymd, v = t.value.trim().slice(0, 80);
       const items = memoItems(ymd);
@@ -873,11 +1098,21 @@
   });
   root.addEventListener("input", e => {
     const t = e.target, a = t.dataset.act;
-    if (a !== "mpct") return;
-    const key = t.dataset.key, pct = clampPct(t.value);
-    S[key] = pct;
+    if (a === "mpct") {
+      const key = t.dataset.key, pct = clampPct(t.value);
+      S[key] = pct;
+      save();
+      syncPctUI(key, pct);
+      return;
+    }
+    if (a !== "payamt") return;
+    const list = t.dataset.list;
+    if (list !== "weddingPay" && list !== "movePay") return;
+    const item = find(S[list], t.dataset.id);
+    if (!item) return;
+    item[t.dataset.field === "partner" ? "partner" : "mine"] = Math.max(0, Math.round(Number(t.value) || 0));
     save();
-    syncPctUI(key, pct);
+    syncPayTotals(list);
   });
   root.addEventListener("click", e => {
     const t = e.target.closest("[data-act]"); if (!t) return;
@@ -908,6 +1143,8 @@
     else if (a === "tdel") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id);
     else if (a === "sstat") { const s = find(S.sponsors, id); s.status = STAT[(STAT.indexOf(s.status) + 1) % STAT.length]; }
     else if (a === "campfilter") campaignFilter = t.dataset.filter || "all";
+    else if (a === "paydel") { if (t.dataset.list === "weddingPay" || t.dataset.list === "movePay") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id); }
+    else if (a === "ics") { downloadIcs(); return; }
     else return;
     save(); render();
   });
@@ -931,6 +1168,12 @@
         setMemoItems(ymd, memoItems(ymd).concat({ id: uid(), text: title }));
         calSelected = ymd;
       }
+    }
+    else if (n === "pay") {
+      const list = f.dataset.list;
+      const title = (v.title || "").trim().slice(0, 80);
+      if ((list !== "weddingPay" && list !== "movePay") || !title) return;
+      S[list].push({ id: uid(), title, mine: Math.max(0, Math.round(Number(v.mine) || 0)), partner: Math.max(0, Math.round(Number(v.partner) || 0)), done: false });
     }
     else if (n === "routineBulk") {
       const res = applyBulkRoutine(v.text || "", v.mode || "replace");
@@ -1035,6 +1278,8 @@
     window.addEventListener("scroll", onScroll, { passive: true });
     shell.addEventListener("scroll", onScroll, { passive: true });
   })();
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 
   render();
   setInterval(() => {

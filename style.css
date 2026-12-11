@@ -806,6 +806,21 @@ tr:last-child td { border-bottom: 0; }
 .market-src a { color: var(--accent); font-weight: 600; text-decoration: none; }
 .market-src a:hover { text-decoration: underline; }
 .market-disc { margin-top: 4px; }
+.dday-note { margin: 6px 0 0; }
+.pay-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 4px; }
+.pay-totals div { background: #F6F6F8; border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.pay-totals span { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
+.pay-totals b { display: block; margin-top: 2px; font-size: 15px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.35; }
+.pay-row { align-items: flex-start; }
+.pay-row .chk { margin-top: 2px; }
+.pay-main { flex: 1; min-width: 0; }
+.pay-amts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pay-amts label { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 4px; color: var(--secondary); font-size: 12px; font-weight: 500; }
+.pay-num { width: 100%; font-variant-numeric: tabular-nums; }
+.pay-ko { margin-top: 6px; font-size: 14px; font-weight: 600; letter-spacing: -0.02em; }
+.pay-note { margin: 10px 0 0; }
+.pay-done { margin-top: 12px; }
+.pay-done .pay-list { margin-top: 0; }
 .market-hero .card-h { margin-bottom: 4px; }
 
 .camp-hint { margin: 0 0 14px; }
@@ -1057,18 +1072,14 @@ tr:last-child td { border-bottom: 0; }
   }
   .nav-item.active { background: transparent; color: var(--accent); font-weight: 600; }
   .nav-item.active .lb { font-weight: 600; }
-  .nav-pin {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 18px;
-    height: 18px;
-    margin: 0;
-  }
-  .nav-pin svg { width: 11px; height: 11px; }
+  .nav-pin { display: none; }
   .nav-item.pinned + .nav-item:not(.pinned)::before { display: none; }
   .top { padding: 8px 16px 10px; }
-  .main { padding: 2px 16px calc(132px + env(safe-area-inset-bottom)); }
+  .main { padding: 2px 72px calc(168px + env(safe-area-inset-bottom)) 16px; }
+  html, .shell { scroll-padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
+  .pay-totals { grid-template-columns: 1fr; gap: 6px; }
+  .pay-totals div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 12px; }
+  .pay-totals b { margin-top: 0; text-align: right; }
   .page-head { margin: 4px 0 16px; }
   h1 { font-size: 32px; }
   .top-inner { align-items: flex-start; flex-wrap: wrap; row-gap: 8px; }
@@ -1097,8 +1108,9 @@ tr:last-child td { border-bottom: 0; }
   .cal-grid { gap: 2px; grid-auto-rows: minmax(42px, auto); }
   .cal-n { font-size: 13px; width: 26px; height: 26px; }
   .cal-hol { font-size: 8px; }
-  .dowoo-fab { right: 16px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
-  .dowoo-btn { width: 48px; height: 48px; padding: 0; border-radius: 50%; justify-content: center; }
+  .dowoo-fab { right: 10px; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+  .dowoo-btn { width: 44px; height: 44px; padding: 0; border-radius: 50%; justify-content: center; }
+  .camp-meta dd, .list .due, .pay-ko, .rev-amt { padding-right: 4px; }
   .dowoo-btn span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .dowoo-panel { width: min(300px, calc(100vw - 32px)); }
   .inp, textarea, select { font-size: 16px; }

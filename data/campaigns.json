@@ -1,6 +1,33 @@
 {
   "campaigns": [
     {
+      "site": "강남맛집",
+      "campaign": "치플레",
+      "status": "선정",
+      "announceDate": "",
+      "reviewDeadline": "",
+      "offer": "",
+      "memo": "2026-12-12 승미 알림, 마감일 확인 중"
+    },
+    {
+      "site": "네이버 브랜드커넥트",
+      "campaign": "[한평한뼘] 그레이 드라이기 거치대 실사용 블로그 체험단",
+      "status": "리뷰 작성 중",
+      "announceDate": "",
+      "reviewDeadline": "2026-12-28",
+      "offer": "",
+      "memo": "모집형, 기간 12/14~12/28, 목표 1건"
+    },
+    {
+      "site": "네이버 브랜드커넥트",
+      "campaign": "생귄 크롬페블 체험 포스팅",
+      "status": "리뷰 작성 중",
+      "announceDate": "",
+      "reviewDeadline": "2026-12-24",
+      "offer": "",
+      "memo": "모집형, 기간 12/10~12/24"
+    },
+    {
       "site": "직접 제안",
       "campaign": "프로티너",
       "status": "선정",
@@ -21,7 +48,7 @@
     {
       "site": "네이버 브랜드커넥트",
       "campaign": "[블로그7차] 강아지패딩 2026 신상 바잇미 산리오캐릭터즈",
-      "status": "리뷰 작성 중",
+      "status": "등록 완료",
       "announceDate": "",
       "reviewDeadline": "2026-12-09",
       "offer": "",

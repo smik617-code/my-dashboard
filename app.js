@@ -16,7 +16,20 @@
   ];
   const NAV_IDS = NAV_ITEMS.map(i => i.id);
   const navMeta = id => NAV_ITEMS.find(i => i.id === id) || { id, icon: "•", label: id };
-  const PIN_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M16 9V4h1V2H7v2h1v5c0 1.66-1.34 3-3 3v2h5.2v7h1.6v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>';
+  const icon = (name, size = 22) => {
+    const paths = {
+      home: '<path d="M4 10.75 12 4l8 6.75V20a1 1 0 0 1-1 1h-5.2v-6.1H10.2V21H5a1 1 0 0 1-1-1Z"/>',
+      routine: '<circle cx="12" cy="12" r="8"/><path d="M12 8.2V12l2.8 1.8"/>',
+      blog: '<path d="M7 3.75h7.1L19.25 9v11a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.75a1 1 0 0 1 1-1Z"/><path d="M14 3.75V9h5.2"/><path d="M8.6 13h6.8M8.6 16.2h4.6"/>',
+      wedding: '<path d="M12 19.2s-6.4-3.9-6.4-7.7a3.5 3.5 0 0 1 6.4-1.9 3.5 3.5 0 0 1 6.4 1.9c0 3.8-6.4 7.7-6.4 7.7Z"/>',
+      move: '<path d="M3.8 8.2 12 4.2l8.2 4L12 12.2 3.8 8.2Z"/><path d="M3.8 8.2V16L12 20l8.2-4V8.2"/><path d="M12 12.2V20"/>',
+      market: '<path d="M4 19.5V5"/><path d="M4 19.5h16"/><path d="M7.2 15.2 10.6 11l3 2.4 4.2-5.2"/><path d="M14.2 8.2H17.8v3.6"/>',
+      pin: '<path d="M9 4h6"/><path d="M10 4 9.2 9.2 6.4 11.4V13h11.2v-1.6L14.8 9.2 14 4"/><path d="M12 13v7"/>',
+      mark: '<circle cx="12" cy="12" r="3.2"/>'
+    };
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.mark}</svg>`;
+  };
+  const PIN_SVG = icon("pin", 15);
   function syncNav(state) {
     const known = new Set(NAV_IDS);
     let pinned = Array.isArray(state.navPinned) ? state.navPinned.filter(id => known.has(id)) : [];
@@ -35,7 +48,7 @@
     box.innerHTML = [...S.navPinned, ...S.navOrder].map(id => {
       const m = navMeta(id), pinned = pinnedSet.has(id), on = view === id;
       return `<div class="nav-item${on ? " active" : ""}${pinned ? " pinned" : ""}" data-view="${esc(id)}" data-id="${esc(id)}">
-        <button type="button" class="nav-go" data-view="${esc(id)}"><span class="ic">${m.icon}</span><span class="lb">${esc(m.label)}</span></button>
+        <button type="button" class="nav-go" data-view="${esc(id)}"><span class="ic">${icon(id)}</span><span class="lb">${esc(m.label)}</span></button>
         <button type="button" class="nav-pin" data-id="${esc(id)}" aria-label="${pinned ? "고정 해제" : "메뉴 고정"}" aria-pressed="${pinned ? "true" : "false"}" title="${pinned ? "고정 해제" : "위에 고정"}">${PIN_SVG}</button>
       </div>`;
     }).join("");
@@ -169,9 +182,16 @@
   function header() {
     const t = kst(), [y, m, d] = t.ymd.split("-").map(Number);
     const wd = ["일", "월", "화", "수", "목", "금", "토"][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-    document.getElementById("date").textContent = `${y}년 ${m}월 ${d}일 ${wd}요일`;
-    const h = t.hh, hi = h < 5 ? "늦은 시간이에요" : h < 12 ? "좋은 아침이에요" : h < 18 ? "좋은 오후예요" : "좋은 저녁이에요";
-    document.getElementById("greet").textContent = `${D.owner} 님, ${hi} ☀`;
+    const hi = t.hh < 5 ? "늦은 시간이에요" : t.hh < 12 ? "좋은 아침이에요" : t.hh < 18 ? "좋은 오후예요" : "좋은 저녁이에요";
+    const title = view === "home" ? D.owner : (navMeta(view).label || "대시보드");
+    const dateEl = document.getElementById("date");
+    const greetEl = document.getElementById("greet");
+    const subEl = document.getElementById("greet-sub");
+    const compactEl = document.getElementById("compact-title");
+    if (dateEl) dateEl.textContent = `${y}년 ${m}월 ${d}일 ${wd}요일`;
+    if (greetEl) greetEl.textContent = title;
+    if (compactEl) compactEl.textContent = title;
+    if (subEl) subEl.textContent = view === "home" ? hi : `${D.owner} 님, ${hi}`;
     const b = document.getElementById("edit-all");
     if (b) {
       b.textContent = editAll ? "편집 마치기" : "전체 편집";
@@ -209,12 +229,12 @@
     const addForm = `<form class="row-add" data-form="routine" data-kind="${kind}">
       <input class="inp" type="time" name="time" required value="09:00">
       <input class="inp grow" name="title" placeholder="항목 이름 (예: 블로그 글 쓰기)" required>
-      <button class="btn" type="submit">+ 추가</button>
+      <button class="btn" type="submit">추가</button>
     </form>`;
     return `<section class="card routine-pane ${kind}${today ? " is-today" : ""}">
-      <div class="card-h"><h2>${title}</h2><div class="card-actions">${today ? '<span class="pill-tag">오늘</span>' : ""}<span class="pill-tag">${st.total ? `${st.done} / ${st.total} 완료` : "비어 있음"}</span>${full ? "" : editBtn(sec)}</div></div>
+      <div class="card-h"><h2>${title}</h2><div class="card-actions">${today ? '<span class="pill-tag accent">오늘</span>' : ""}<span class="pill-tag">${st.total ? `${st.done} / ${st.total} 완료` : "비어 있음"}</span>${full ? "" : editBtn(sec)}</div></div>
       ${st.total ? `<div class="bar"><i style="width:${st.pct}%"></i></div><div class="sub">오늘 ${st.pct}% 달성 · 체크는 날짜별로 따로 저장돼요</div>` : ""}
-      ${today && st.next ? `<div class="info next-info"><b>다음 할 일</b> · ${esc(st.next.time)} ${esc(st.next.title)}</div>` : today && st.total && !st.next ? `<div class="info">오늘 루틴을 모두 마쳤어요 🎉</div>` : ""}
+      ${today && st.next ? `<div class="info next-info"><b>다음 할 일</b> · ${esc(st.next.time)} ${esc(st.next.title)}</div>` : today && st.total && !st.next ? `<div class="info">오늘 루틴을 모두 마쳤어요.</div>` : ""}
       <ul class="list">${rows || empty}</ul>
       ${(full || editing || !st.total) ? addForm : ""}</section>`;
   }
@@ -352,8 +372,10 @@
       <form data-form="routineBulk">
         <textarea class="bulk-area" name="text" rows="6" placeholder="평일 07:00 기상&#10;주말 09:00 늦잠">${esc(bulkDraft)}</textarea>
         <div class="bulk-actions">
-          <label class="bulk-opt"><input type="radio" name="mode" value="replace" checked> 기존 목록 교체</label>
-          <label class="bulk-opt"><input type="radio" name="mode" value="add"> 추가</label>
+          <div class="segment fit" role="radiogroup" aria-label="입력 방식">
+            <label class="segment-btn"><input type="radio" name="mode" value="replace" checked>기존 목록 교체</label>
+            <label class="segment-btn"><input type="radio" name="mode" value="add">추가</label>
+          </div>
           <button class="btn" type="submit">적용</button>
         </div>
       </form>
@@ -406,10 +428,10 @@
     return `<section class="card"><div class="card-h"><h2>협찬 · 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${S.sponsors.filter(s => s.status !== "완료").length}건 진행 중</span>${editBtn("sponsors")}</div></div>
       <div class="tbl-wrap"><table><thead><tr><th>이름</th><th>마감</th><th>상태</th>${on ? "<th></th>" : ""}</tr></thead><tbody>
       ${rows.map(s => `<tr>
-        <td>${on ? `<input class="inp edit-inline" data-act="sname" data-id="${s.id}" value="${esc(s.name)}">` : esc(s.name)}</td>
-        <td>${on ? `<input class="inp" type="date" data-act="sdue" data-id="${s.id}" value="${esc(s.due || "")}">` : esc(s.due || "")}</td>
-        <td><button class="badge ${cls(s.status)}" data-act="sstat" data-id="${s.id}" title="눌러서 상태 바꾸기">${esc(s.status)}</button></td>
-        ${on ? `<td><button class="x" data-act="sdel" data-id="${s.id}" title="삭제">✕</button></td>` : ""}</tr>`).join("") || '<tr><td colspan="4" class="sub">등록된 협찬이 없어요.</td></tr>'}
+        <td data-label="이름">${on ? `<input class="inp edit-inline" data-act="sname" data-id="${s.id}" value="${esc(s.name)}">` : esc(s.name)}</td>
+        <td data-label="마감">${on ? `<input class="inp" type="date" data-act="sdue" data-id="${s.id}" value="${esc(s.due || "")}">` : esc(s.due || "")}</td>
+        <td data-label="상태"><button class="badge ${cls(s.status)}" data-act="sstat" data-id="${s.id}" title="눌러서 상태 바꾸기">${esc(s.status)}</button></td>
+        ${on ? `<td data-label=""><button class="x" data-act="sdel" data-id="${s.id}" title="삭제">✕</button></td>` : ""}</tr>`).join("") || '<tr><td colspan="4" class="sub">등록된 협찬이 없어요.</td></tr>'}
       </tbody></table></div>
       <div class="sub" style="margin-top:8px">상태 뱃지를 누르면 대기 → 진행중 → 완료 → 지연 순으로 바뀌어요.</div>
       ${on ? `<form class="row-add" data-form="sponsor"><input class="inp grow" name="name" placeholder="협찬/체험단 이름" required><input class="inp" type="date" name="due"><button class="btn">추가</button></form>` : ""}</section>`;
@@ -419,7 +441,7 @@
   // campaigns[]: site, campaign, status, announceDate, reviewDeadline, offer, memo
   // status: 신청완료 | 선정 | 미선정 | 리뷰 작성 중 | 등록 완료
   // announceDate, reviewDeadline: YYYY-MM-DD, or "" / null when unknown
-  let campaignCache = null, campaignError = null, campaignLoading = false;
+  let campaignCache = null, campaignError = null, campaignLoading = false, campaignFilter = "all";
   const CAMPAIGN_CLOSED = new Set(["등록 완료", "미선정"]);
   const CAMPAIGN_BADGE = {
     "신청완료": "apply",
@@ -473,6 +495,21 @@
       return ra.name.localeCompare(rb.name, "ko");
     });
   }
+  function campaignMatches(c) {
+    const status = String((c && c.status) || "").trim();
+    const closed = CAMPAIGN_CLOSED.has(status);
+    const urg = campaignUrgency(c);
+    if (campaignFilter === "active") return !closed;
+    if (campaignFilter === "due") return urg === "soon" || urg === "overdue";
+    if (campaignFilter === "closed") return closed;
+    return true;
+  }
+  function campaignFilterBar() {
+    const items = [["all", "전체"], ["active", "진행"], ["due", "마감"], ["closed", "완료"]];
+    return `<div class="segment" role="tablist" aria-label="체험단 필터">${items.map(([id, label]) =>
+      `<button type="button" class="segment-btn${campaignFilter === id ? " on" : ""}" role="tab" aria-selected="${campaignFilter === id}" data-act="campfilter" data-filter="${id}">${label}</button>`
+    ).join("")}</div>`;
+  }
   function loadCampaigns() {
     if (campaignLoading) return;
     campaignLoading = true;
@@ -497,16 +534,19 @@
         <p class="sub">체험단 목록을 불러오는 중이에요.</p></section>`;
     }
     const list = sortCampaigns(campaignCache.campaigns);
+    const shown = list.filter(campaignMatches);
     const soonN = list.filter(c => campaignUrgency(c) === "soon").length;
     const lateN = list.filter(c => campaignUrgency(c) === "overdue").length;
     const active = list.filter(c => !CAMPAIGN_CLOSED.has(String(c.status || "").trim())).length;
     const pill = (soonN || lateN) ? `확인할 마감 ${soonN + lateN}건` : `진행 ${active}건`;
-    const hint = `<p class="sub camp-hint">마감 3일 이내는 노란색, 지난 마감은 빨간색이에요. 날짜는 한국 시간 기준이고, 목록은 <code>data/campaigns.json</code>만 수정하면 바뀌어요.</p>`;
+    const hint = `<p class="sub camp-hint">마감 3일 이내는 주황, 지난 마감은 빨강으로 표시해요. 날짜는 한국 시간 기준이고, 목록은 <code>data/campaigns.json</code>만 수정하면 바뀌어요.</p>`;
     if (!list.length) {
       return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">0건</span></div></div>
         ${hint}<div class="info">아직 등록된 체험단이 없어요. <code>data/campaigns.json</code>에 항목을 추가하면 여기에 보여요.</div></section>`;
     }
-    const rows = list.map(c => {
+    const plain = html => String(html).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    const metaRow = (label, value, always) => (always || (plain(value) && plain(value) !== "—")) ? `<div><dt>${label}</dt><dd>${value}</dd></div>` : "";
+    const rows = shown.map(c => {
       const status = String(c.status || "").trim();
       const badgeCls = CAMPAIGN_BADGE[status] || "";
       const urg = campaignUrgency(c);
@@ -519,12 +559,19 @@
     </tr></thead><tbody>${rows.map(r => `<tr${r.urg ? ` class="camp-${r.urg}"` : ""}>
       <td>${r.site}</td><td>${r.name}</td><td>${r.badge}</td><td>${r.announce}</td><td>${r.deadline}</td><td>${r.offer}</td><td>${r.memo}</td>
     </tr>`).join("")}</tbody></table></div>`;
-    const cards = `<div class="camp-cards">${rows.map(r => `<article class="camp-card${r.urg ? " " + r.urg : ""}">
-      <h3 class="camp-name">${r.name}</h3>
-      <p class="camp-when"><span>발표일</span><b>${r.announce}</b></p>
-    </article>`).join("")}</div>`;
+    const cards = `<div class="camp-cards">${rows.map(r => {
+      const memoPlain = plain(r.memo);
+      const memo = memoPlain && memoPlain !== "—" ? `<p class="camp-memo">${r.memo}</p>` : "";
+      return `<article class="camp-card${r.urg ? " " + r.urg : ""}">
+        <div class="camp-card-h"><p class="camp-site">${r.site}</p>${r.badge}</div>
+        <h3 class="camp-name">${r.name}</h3>
+        <dl class="camp-meta">${metaRow("발표일", r.announce, true)}${metaRow("리뷰 마감", r.deadline, true)}${metaRow("제공 내역", r.offer, false)}</dl>
+        ${memo}
+      </article>`;
+    }).join("")}</div>`;
+    const body = shown.length ? `${table}${cards}` : `<div class="info">이 조건에 해당하는 체험단이 없어요.</div>`;
     return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${esc(pill)}</span></div></div>
-      ${hint}${table}${cards}</section>`;
+      ${campaignFilterBar()}${hint}${body}</section>`;
   }
 
   // ---- todo lists (wedding / move)
@@ -546,7 +593,7 @@
   }
   function weddingCountCard() {
     const w = S.wedding, n = daysLeft(w.date), on = isEdit("weddingMeta");
-    return `<section class="card"><div class="card-h"><h2>결혼 준비 D-day</h2><div class="card-actions"><span class="pill-tag">💍</span>${editBtn("weddingMeta")}</div></div>
+    return `<section class="card"><div class="card-h"><h2>결혼 준비 D-day</h2><div class="card-actions">${editBtn("weddingMeta")}</div></div>
       <div class="big">${dday(w.date)}</div>
       ${on ? `<form class="row-add meta-form" data-form="weddingMeta">
         <input class="inp" type="date" name="date" required value="${esc(w.date)}">
@@ -554,7 +601,7 @@
         <input class="inp grow" name="venue" required value="${esc(w.venue || "")}" placeholder="예식 장소">
         <button class="btn">저장</button></form>`
         : `<div class="sub" style="margin-top:6px">${esc((w.date || "").replace(/-/g, "."))} ${esc(w.time || "")} · ${esc(w.venue || "")}</div>`}
-      <div class="info">${n > 0 ? `결혼식까지 ${n}일 남았어요 (약 ${Math.floor(n / 7)}주).` : n === 0 ? "오늘이 결혼식이에요! 🎉" : "결혼을 축하해요! 🎉"}</div></section>`;
+      <div class="info">${n > 0 ? `결혼식까지 ${n}일 남았어요 (약 ${Math.floor(n / 7)}주).` : n === 0 ? "오늘이 결혼식이에요." : "결혼을 축하해요."}</div></section>`;
   }
   function moveCountCard() {
     const m = S.moveIn, n = daysLeft(m.date), pct = clampPct(S.moveBalancePct), on = isEdit("moveMeta");
@@ -685,12 +732,13 @@
       const part = weekPart(), st = routineStats(part.listKey);
       const sp = S.sponsors.filter(s => s.status === "진행중" || s.status === "지연").length;
       const m = S.revenue.find(r => r.month === curMonth());
-      const emptyMsg = st.empty ? `${part.label} 루틴을 아직 만들지 않았어요` : st.next ? `다음: ${esc(st.next.time)} ${esc(st.next.title)}` : "모두 완료 🎉";
+      const emptyMsg = st.empty ? `${part.label} 루틴을 아직 만들지 않았어요` : st.next ? `다음: ${esc(st.next.time)} ${esc(st.next.title)}` : "모두 완료";
+      const ic = name => `<span class="widget-ic">${icon(name, 16)}</span>`;
       return `<div class="grid home-sum">
-        <section class="card"><div class="card-h"><h2>오늘 루틴</h2><span class="pill-tag">${part.label}${st.total ? ` · ${st.done}/${st.total}` : ""}</span></div><div class="big">${st.empty ? "—" : st.pct}${st.empty ? "" : "<small>%</small>"}</div>${st.empty ? "" : `<div class="bar"><i style="width:${st.pct}%"></i></div>`}<div class="sub">${emptyMsg}</div></section>
-        <section class="card"><div class="card-h"><h2>결혼식</h2><span class="pill-tag">${(S.wedding.date || "").replace(/-/g, ".")}</span></div><div class="big">${dday(S.wedding.date)}</div><div class="sub">${esc(S.wedding.venue || "")}</div></section>
-        <section class="card"><div class="card-h"><h2>입주</h2><span class="pill-tag">${(S.moveIn.date || "").slice(0, 7).replace("-", ".")}경</span></div><div class="big">${dday(S.moveIn.date)}</div><div class="sub">대략 기준일 ${(S.moveIn.date || "").replace(/-/g, ".")}</div></section>
-        <section class="card"><div class="card-h"><h2>블로그</h2><span class="pill-tag">예시</span></div><div class="big">${sp}<small>건 진행 · 지연</small></div><div class="sub">이번 달 수익 ${m ? won(m.amount) : "아직 입력 없음"}</div></section>
+        <section class="card"><div class="card-h"><h2>${ic("routine")}오늘 루틴</h2><span class="pill-tag">${part.label}${st.total ? ` · ${st.done}/${st.total}` : ""}</span></div><div class="big">${st.empty ? "—" : st.pct}${st.empty ? "" : "<small>%</small>"}</div>${st.empty ? "" : `<div class="bar"><i style="width:${st.pct}%"></i></div>`}<div class="sub">${emptyMsg}</div></section>
+        <section class="card"><div class="card-h"><h2>${ic("wedding")}결혼식</h2><span class="pill-tag">${(S.wedding.date || "").replace(/-/g, ".")}</span></div><div class="big">${dday(S.wedding.date)}</div><div class="sub">${esc(S.wedding.venue || "")}</div></section>
+        <section class="card"><div class="card-h"><h2>${ic("move")}입주</h2><span class="pill-tag">${(S.moveIn.date || "").slice(0, 7).replace("-", ".")}경</span></div><div class="big">${dday(S.moveIn.date)}</div><div class="sub">대략 기준일 ${(S.moveIn.date || "").replace(/-/g, ".")}</div></section>
+        <section class="card"><div class="card-h"><h2>${ic("blog")}블로그</h2><span class="pill-tag">예시</span></div><div class="big">${sp}<small>건 진행 · 지연</small></div><div class="sub">이번 달 수익 ${m ? won(m.amount) : "아직 입력 없음"}</div></section>
       </div>
       <div class="home-today">${routinePane(part.kind, `오늘의 ${part.label} 루틴`, { full: false })}</div>`;
     },
@@ -716,7 +764,11 @@
     if (navIgnoreClick) { navIgnoreClick = false; e.preventDefault(); return; }
     const b = e.target.closest(".nav-item, .nav-go"); if (!b) return;
     const id = b.dataset.view; if (!id || !views[id]) return;
-    view = id; location.hash = view; render(); window.scrollTo(0, 0);
+    view = id; location.hash = view; render();
+    const mobileNav = window.matchMedia("(max-width:760px)").matches;
+    const shell = document.getElementById("shell");
+    if (mobileNav) window.scrollTo(0, 0);
+    else if (shell) shell.scrollTo(0, 0);
   });
 
   // ---- nav drag (pointer events: mouse + touch)
@@ -855,6 +907,7 @@
     else if (a === "sdel") S.sponsors = S.sponsors.filter(x => x.id !== id);
     else if (a === "tdel") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id);
     else if (a === "sstat") { const s = find(S.sponsors, id); s.status = STAT[(STAT.indexOf(s.status) + 1) % STAT.length]; }
+    else if (a === "campfilter") campaignFilter = t.dataset.filter || "all";
     else return;
     save(); render();
   });
@@ -967,6 +1020,21 @@
       window.location.href = dowooPromptUrl(cleaned);
     });
   }
+
+  (function bindChromeScroll() {
+    const top = document.querySelector(".top");
+    const shell = document.getElementById("shell");
+    if (!top || !shell) return;
+    const onScroll = () => {
+      const mobile = window.matchMedia("(max-width:760px)").matches;
+      const y = mobile ? window.scrollY : shell.scrollTop;
+      const head = document.querySelector(".page-head");
+      const threshold = head ? Math.max(36, head.offsetTop + head.offsetHeight - top.offsetHeight) : 52;
+      top.classList.toggle("scrolled", y > threshold);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    shell.addEventListener("scroll", onScroll, { passive: true });
+  })();
 
   render();
   setInterval(() => {

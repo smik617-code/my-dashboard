@@ -85,7 +85,12 @@ try { if (JSON.parse(localStorage.getItem("seungmi-dashboard-v1") || "null").the
   </div>
 </div>
 <script src="config.js"></script>
+<div class="toast" id="app-toast" hidden>
+  <p id="app-toast-text"></p>
+  <button type="button" class="btn sm" id="app-toast-undo">되돌리기</button>
+</div>
 <script src="features/shared.js"></script>
+<script src="features/sms.js"></script>
 <script src="features/money.js"></script>
 <script src="features/life.js"></script>
 <script src="app.js"></script>

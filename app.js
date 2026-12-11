@@ -1052,8 +1052,16 @@
   });
 
   // ---- render & events
-  let view = (location.hash || "#home").slice(1);
+  let hashView = (location.hash || "#home").replace(/^#/, "").split("?")[0].split("&")[0];
+  let view = hashView || "home";
   if (!views[view]) view = "home";
+  let pendingToast = null;
+  if (window.DASH_CARDS && DASH_CARDS.consumeLink) {
+    const linked = DASH_CARDS.consumeLink(S);
+    if (linked && linked.view && views[linked.view]) view = linked.view;
+    if (linked && (linked.message || (linked.undoIds && linked.undoIds.length))) save();
+    if (linked && linked.message) pendingToast = linked;
+  }
   function render() {
     header();
     renderNav();
@@ -1068,7 +1076,7 @@
     const id = b.dataset.view;
     if (id === "menu") { setSheet(true); return; }
     if (!id || !views[id]) return;
-    view = id; location.hash = view; render();
+    view = id; location.hash = view; hideToast(); render();
     const mobileNav = window.matchMedia("(max-width:760px)").matches;
     const shell = document.getElementById("shell");
     if (mobileNav) window.scrollTo(0, 0);
@@ -1236,6 +1244,8 @@
     else if (a === "paydel") { if (t.dataset.list === "weddingPay" || t.dataset.list === "movePay") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id); }
     else if (a === "ics") { downloadIcs(); return; }
     else if (a === "fx") {
+      const tag = t.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       const res = runFeature("click", t);
       if (res === "silent") { save(); return; }
       if (res) { save(); render(); }
@@ -1395,6 +1405,7 @@
       view = b.dataset.view;
       location.hash = view;
       setSheet(false);
+      hideToast();
       render();
       window.scrollTo(0, 0);
       const shell = document.getElementById("shell");
@@ -1408,6 +1419,33 @@
   window.addEventListener("resize", () => renderNav());
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+
+  let toastTimer = 0;
+  function hideToast() {
+    const box = document.getElementById("app-toast");
+    if (box) box.hidden = true;
+    clearTimeout(toastTimer);
+  }
+  function showToast(message, undoIds) {
+    const box = document.getElementById("app-toast");
+    const text = document.getElementById("app-toast-text");
+    const undo = document.getElementById("app-toast-undo");
+    if (!box || !text) return;
+    text.textContent = message || "";
+    if (undo) undo.hidden = !(undoIds && undoIds.length);
+    box.hidden = !message;
+    clearTimeout(toastTimer);
+    if (message) toastTimer = setTimeout(hideToast, 4200);
+  }
+  const toastUndo = document.getElementById("app-toast-undo");
+  if (toastUndo) toastUndo.addEventListener("click", () => {
+    if (window.DASH_CARDS && DASH_CARDS.undoLast(S)) {
+      save();
+      render();
+      showToast("기록을 되돌렸어요.", []);
+    }
+  });
+  if (pendingToast) showToast(pendingToast.message, pendingToast.undoIds);
 
   render();
   setInterval(() => {

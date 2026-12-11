@@ -206,49 +206,80 @@
     }
   };
 
-  const BEAUTY = [["all", "전체"], ["skin", "스킨케어"], ["makeup", "메이크업"], ["pill", "영양제"], ["other", "렌즈·기타"]];
+  const BEAUTY = [["all", "전체"], ["cosmetic", "화장품"], ["pill", "영양제"], ["kitchen", "주방·세제"], ["clean", "청소용품"], ["other", "기타 생필품"]];
+  const BEAUTY_LEGACY = { skin: "cosmetic", makeup: "cosmetic" };
+  const beautyCat = value => {
+    const id = BEAUTY_LEGACY[value] || value;
+    return BEAUTY.some(c => c[0] === id && id !== "all") ? id : "other";
+  };
+  const beautyMonths = value => [3, 6, 12, 24].includes(+value) ? +value : 0;
   const beauty = {
     id: "beauty",
-    label: "화장품·영양제",
+    label: "집안 소비재",
     ui: { cat: "all" },
     defaults() {
       const today = DASH.kst().ymd;
+      const due = days => DASH.addDays(today, days);
+      const open = (days, months) => DASH.addMonths(due(days), -months);
       return {
         beauty: [
-          { id: "u1", name: "(예시) 선크림", cat: "skin", opened: DASH.addDays(today, -150), months: 6, expiry: DASH.addMonths(DASH.addDays(today, -150), 6), example: true },
-          { id: "u2", name: "(예시) 비타민", cat: "pill", opened: today, months: 12, expiry: DASH.addMonths(today, 12), example: true }
+          { id: "u1", name: "(예시) 선크림", cat: "cosmetic", opened: open(12, 6), months: 6, expiry: due(12), example: true },
+          { id: "u2", name: "(예시) 비타민", cat: "pill", opened: today, months: 12, expiry: DASH.addMonths(today, 12), example: true },
+          { id: "u3", name: "(예시) 주방세제", cat: "kitchen", opened: open(18, 12), months: 12, expiry: due(18), example: true },
+          { id: "u4", name: "(예시) 욕실 세정제", cat: "clean", opened: open(21, 3), months: 3, expiry: due(21), example: true }
         ]
       };
     },
     normalize(state) {
       if (!Array.isArray(state.beauty)) state.beauty = this.defaults().beauty;
-      state.beauty = state.beauty.filter(x => x && x.name).map(x => ({
-        id: String(x.id || DASH.uid()),
-        name: String(x.name).trim().slice(0, 40),
-        cat: BEAUTY.some(c => c[0] === x.cat) ? x.cat : "other",
-        opened: /^\d{4}-\d{2}-\d{2}$/.test(x.opened || "") ? x.opened : DASH.kst().ymd,
-        months: [3, 6, 12, 24].includes(+x.months) ? +x.months : 0,
-        expiry: /^\d{4}-\d{2}-\d{2}$/.test(x.expiry || "") ? x.expiry : DASH.addMonths(DASH.kst().ymd, 6),
-        example: !!x.example
-      }));
+      state.beauty = state.beauty.filter(x => x && x.name).map(x => {
+        const opened = /^\d{4}-\d{2}-\d{2}$/.test(x.opened || "") ? x.opened : DASH.kst().ymd;
+        const months = beautyMonths(x.months);
+        return {
+          id: String(x.id || DASH.uid()),
+          name: String(x.name).trim().slice(0, 40),
+          cat: beautyCat(x.cat),
+          opened,
+          months,
+          expiry: /^\d{4}-\d{2}-\d{2}$/.test(x.expiry || "") ? x.expiry : DASH.addMonths(opened, months || 6),
+          example: !!x.example
+        };
+      });
+    },
+    renew(item) {
+      const today = DASH.kst().ymd;
+      const span = Math.max(1, DASH.dayNum(item.expiry) - DASH.dayNum(item.opened));
+      item.opened = today;
+      item.expiry = item.months ? DASH.addMonths(today, item.months) : DASH.addDays(today, span);
+      item.example = false;
     },
     render(api) {
-      const rows = (api.S.beauty || []).filter(i => this.ui.cat === "all" || i.cat === this.ui.cat);
-      const catLabel = id => (BEAUTY.find(c => c[0] === id) || ["", ""])[1];
+      const all = api.S.beauty || [];
+      const rows = all.filter(i => this.ui.cat === "all" || i.cat === this.ui.cat);
+      const catLabel = id => (BEAUTY.find(c => c[0] === id) || ["", "기타 생필품"])[1];
+      const soon = all.filter(i => DASH.daysLeft(i.expiry) <= 30).sort((a, b) => DASH.daysLeft(a.expiry) - DASH.daysLeft(b.expiry));
       return `<div class="stack"><section class="card">
-        <div class="card-h"><h2>화장품·영양제</h2></div>
+        <div class="card-h"><h2>집안 소비재</h2></div>
+        <p class="sub">개봉·교체일과 사용 주기로 만료·재구매 D-day를 계산해요. 다 쓰면 목록에서 빼고, 새로 열었으면 오늘 교체로 주기를 다시 시작해요.</p>
         ${DASH.segment("beauty", "cat", this.ui.cat, BEAUTY)}
+        <div class="info" data-soon>
+          <b>30일 이내 재구매 ${soon.length}건</b>
+          <p class="sub">${soon.length ? soon.map(i => DASH.esc(i.name) + " " + DASH.dday(i.expiry)).join(" · ") : "30일 안에 다 쓰거나 바꿀 물건이 없어요."}</p>
+        </div>
         <ul class="list">${rows.map(i => `<li>
-          <span class="t">${DASH.esc(i.name)} ${DASH.ex(i)} <span class="pill-tag">${DASH.esc(catLabel(i.cat))}</span><div class="sub">개봉 ${i.opened.replace(/-/g, ".")}${i.months ? " · " + i.months + "개월" : ""} · 만료 ${i.expiry.replace(/-/g, ".")} ${DASH.flag(i.expiry)}</div></span>
-          <button class="btn ghost sm" type="button" data-act="fx" data-mod="beauty" data-op="done" data-id="${i.id}">완료</button>
-          <button class="x" type="button" data-act="fx" data-mod="beauty" data-op="del" data-id="${i.id}">✕</button>
+          <span class="t">${DASH.esc(i.name)} ${DASH.ex(i)} <span class="pill-tag">${DASH.esc(catLabel(i.cat))}</span><div class="sub">개봉·교체 ${i.opened.replace(/-/g, ".")}${i.months ? " · " + i.months + "개월 주기" : " · 날짜 직접"} · 재구매 ${i.expiry.replace(/-/g, ".")} ${DASH.flag(i.expiry)}</div></span>
+          <span class="care-acts">
+            <button class="btn ghost sm" type="button" data-act="fx" data-mod="beauty" data-op="renew" data-id="${i.id}">오늘 교체</button>
+            <button class="btn ghost sm" type="button" data-act="fx" data-mod="beauty" data-op="done" data-id="${i.id}">다 씀</button>
+            <button class="x" type="button" data-act="fx" data-mod="beauty" data-op="del" data-id="${i.id}" aria-label="삭제">✕</button>
+          </span>
         </li>`).join("") || '<li class="sub">이 분류가 비어 있어요.</li>'}</ul>
         <form class="row-add" data-form="fx" data-mod="beauty" data-op="add">
-          <input class="inp grow" name="name" maxlength="40" placeholder="이름" required>
-          <select class="inp" name="cat">${BEAUTY.filter(c => c[0] !== "all").map(c => `<option value="${c[0]}">${c[1]}</option>`).join("")}</select>
-          <input class="inp" type="date" name="opened" required value="${DASH.kst().ymd}" aria-label="개봉일">
-          <select class="inp" name="months" aria-label="사용기한"><option value="3">3개월</option><option value="6" selected>6개월</option><option value="12">12개월</option><option value="24">24개월</option><option value="0">만료일 직접</option></select>
-          <input class="inp" type="date" name="expiry" aria-label="만료일">
+          <input class="inp grow" name="name" maxlength="40" placeholder="이름 (선크림, 세제, 영양제)" required>
+          <select class="inp" name="cat" aria-label="분류">${BEAUTY.filter(c => c[0] !== "all").map(c => `<option value="${c[0]}">${c[1]}</option>`).join("")}</select>
+          <input class="inp" type="date" name="opened" required value="${DASH.kst().ymd}" aria-label="개봉/교체일">
+          <select class="inp" name="months" aria-label="사용·교체 주기"><option value="3">3개월</option><option value="6" selected>6개월</option><option value="12">12개월</option><option value="24">24개월</option><option value="0">재구매일 직접</option></select>
+          <input class="inp" type="date" name="expiry" aria-label="재구매일">
           <button class="btn" type="submit">추가</button>
         </form>
       </section></div>`;
@@ -258,12 +289,15 @@
       const op = el.dataset.op;
       if (op === "cat") this.ui.cat = el.dataset.val || "all";
       else if (op === "done" || op === "del") S.beauty = S.beauty.filter(i => i.id !== el.dataset.id);
-      else if (op === "add" && v) {
+      else if (op === "renew") {
+        const item = S.beauty.find(i => i.id === el.dataset.id);
+        if (item) this.renew(item);
+      } else if (op === "add" && v) {
         const name = (v.name || "").trim().slice(0, 40);
         if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(v.opened || "")) return false;
-        const months = [3, 6, 12, 24].includes(+v.months) ? +v.months : 0;
+        const months = beautyMonths(v.months);
         const expiry = months ? DASH.addMonths(v.opened, months) : (/^\d{4}-\d{2}-\d{2}$/.test(v.expiry || "") ? v.expiry : DASH.addMonths(v.opened, 6));
-        S.beauty.push({ id: DASH.uid(), name, cat: v.cat || "other", opened: v.opened, months, expiry, example: false });
+        S.beauty.push({ id: DASH.uid(), name, cat: beautyCat(v.cat), opened: v.opened, months, expiry, example: false });
       } else return false;
       return true;
     }

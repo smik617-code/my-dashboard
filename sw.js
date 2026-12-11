@@ -1,10 +1,11 @@
-const CACHE = "seungmi-dashboard-v2";
+const CACHE = "seungmi-dashboard-v3";
 const SHELL = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
   "./features/shared.js",
+  "./features/sms.js",
   "./features/money.js",
   "./features/life.js",
   "./manifest.webmanifest",

@@ -46,19 +46,60 @@
         benefitAmt: num(x.benefitAmt),
         benefitRate: Math.min(100, Math.max(0, Number(x.benefitRate) || 0)),
         benefitMemo: String(x.benefitMemo || "").trim().slice(0, 40),
+        keywords: String(x.keywords || "").trim().slice(0, 40),
         color: safeColor(x.color, i),
         example: !!x.example
       }));
       if (!Array.isArray(state.cardLogs)) state.cardLogs = [];
       const ids = new Set(state.cards.map(c => c.id));
-      state.cardLogs = state.cardLogs.filter(x => x && ids.has(x.cardId)).map(x => ({
-        id: String(x.id || DASH.uid()),
-        cardId: x.cardId,
-        month: /^\d{4}-\d{2}$/.test(x.month) ? x.month : monthNow(),
-        amount: num(x.amount),
-        memo: String(x.memo || "").trim().slice(0, 40),
-        example: !!x.example
-      }));
+      state.cardLogs = state.cardLogs.filter(x => x && ids.has(x.cardId)).map(x => {
+        const amount = Math.round(Number(String(x.amount == null ? "" : x.amount).replace(/,/g, "")) || 0);
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") ? x.date : "";
+        return {
+          id: String(x.id || DASH.uid()),
+          cardId: x.cardId,
+          month: date ? date.slice(0, 7) : (/^\d{4}-\d{2}$/.test(x.month) ? x.month : monthNow()),
+          date,
+          amount,
+          memo: String(x.memo || "").trim().slice(0, 40),
+          cancel: !!x.cancel || amount < 0,
+          example: !!x.example
+        };
+      });
+    },
+    dupKey(row) {
+      return [row.date || row.month || "", row.amount, String(row.merchant || row.memo || "").replace(/\s+/g, "").toLowerCase()].join("|");
+    },
+    markDups(S, rows) {
+      const seen = new Set((S.cardLogs || []).filter(l => l.date).map(l => this.dupKey(l)));
+      rows.forEach(r => {
+        const key = this.dupKey({ date: r.date, amount: r.amount, merchant: r.merchant });
+        r.dup = seen.has(key);
+        if (!r.dup) seen.add(key);
+      });
+      return rows;
+    },
+    commitRows(S, rows) {
+      const saved = [];
+      let skipped = 0;
+      this.markDups(S, rows);
+      rows.forEach(r => {
+        if (!r || r.dup || !r.cardId || !r.amount) { if (r && r.dup) skipped += 1; return; }
+        const id = DASH.uid();
+        S.cardLogs.push({
+          id,
+          cardId: r.cardId,
+          month: (r.date || monthNow()).slice(0, 7),
+          date: r.date || DASH.kst().ymd,
+          amount: Math.round(r.amount),
+          memo: String(r.merchant || "가맹점").trim().slice(0, 40),
+          cancel: r.amount < 0,
+          example: false
+        });
+        saved.push(id);
+      });
+      if (saved.length) this.ui.undoIds = saved;
+      return { saved: saved.length, skipped, ids: saved };
     },
     spent(S, cardId, month) {
       return (S.cardLogs || []).filter(l => l.cardId === cardId && l.month === month).reduce((a, l) => a + l.amount, 0);
@@ -82,7 +123,7 @@
       const shown = this.ui.filter === "all" || this.ui.filter === "log" ? list : list.filter(c => c.id === this.ui.filter);
       const tile = (c, i) => {
         const spent = this.spent(S, c.id, month);
-        const pct = c.goal ? Math.round(spent / c.goal * 100) : 0;
+        const pct = c.goal ? Math.max(0, Math.round(spent / c.goal * 100)) : 0;
         const width = Math.max(0, Math.min(100, pct));
         const remain = Math.max(0, c.goal - spent);
         const color = safeColor(c.color, i);
@@ -109,20 +150,55 @@
       const grid = `<div class="perf-grid">${shown.map((c, i) => tile(c, list.indexOf(c))).join("") || `<p class="sub">카드를 추가해 보세요.</p>`}</div>`;
       const logList = `<section class="card"><ul class="list">${logs.map(l => {
         const card = list.find(c => c.id === l.cardId);
-        return `<li><span class="t">${DASH.esc(card ? cardLabel(card.name) : "카드")} · ${DASH.esc(l.memo || "기록")} ${DASH.ex(l)}</span><b class="due">${wonComma(l.amount)}</b><button class="x" type="button" data-act="fx" data-mod="cards" data-op="dellog" data-id="${l.id}">✕</button></li>`;
+        return `<li><span class="t">${DASH.esc(card ? cardLabel(card.name) : "카드")} · ${DASH.esc(l.memo || "기록")} ${l.cancel ? `<span class="camp-flag overdue">취소</span>` : ""} ${DASH.ex(l)}${l.date ? `<div class="sub">${l.date.replace(/-/g, ".")}</div>` : ""}</span><b class="due">${wonComma(l.amount)}</b><button class="x" type="button" data-act="fx" data-mod="cards" data-op="dellog" data-id="${l.id}">✕</button></li>`;
       }).join("") || `<li class="sub">이 달의 기록이 없어요.</li>`}</ul></section>`;
       const draft = this.ui.draft || {};
       const editing = this.ui.editId ? list.find(c => c.id === this.ui.editId) : null;
       const colorVal = safeColor(draft.color || (editing && editing.color), 0);
-      const modal = this.ui.modal === "log" ? `<div class="modal-back"><form class="card modal" data-form="fx" data-mod="cards" data-op="addlog">
+      const smsRows = this.ui.smsRows || [];
+      const logMode = this.ui.logMode || "manual";
+      const cardOptions = (selected) => list.map(c => `<option value="${c.id}"${c.id === selected ? " selected" : ""}>${DASH.esc(cardLabel(c.name))}</option>`).join("");
+      const modal = this.ui.modal === "log" ? `<div class="modal-back"><div class="card modal">
           <div class="card-h"><h2>기록 추가</h2><button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="closemodal">닫기</button></div>
-          <div class="stack">
-            <select class="inp" name="cardId" aria-label="카드" required>${list.map(c => `<option value="${c.id}">${DASH.esc(cardLabel(c.name))}</option>`).join("")}</select>
+          <div class="segment sms-seg" role="tablist">
+            <button type="button" class="segment-btn${logMode === "manual" ? " on" : ""}" data-act="fx" data-mod="cards" data-op="logmode" data-val="manual">직접 입력</button>
+            <button type="button" class="segment-btn${logMode === "sms" ? " on" : ""}" data-act="fx" data-mod="cards" data-op="logmode" data-val="sms">문자 붙여넣기</button>
+          </div>
+          ${logMode === "manual" ? `<form class="stack" data-form="fx" data-mod="cards" data-op="addlog">
+            <select class="inp" name="cardId" aria-label="카드" required>${cardOptions("")}</select>
             <input class="inp" type="number" name="amount" min="0" step="1" placeholder="사용 금액" required>
             <input class="inp" name="memo" maxlength="40" placeholder="메모">
             <button class="btn" type="submit">저장</button>
+          </form>` : `<div class="stack">
+            <textarea class="sms-box" data-sms-text rows="6" placeholder="승인 문자를 붙여 넣으세요. 여러 건은 빈 줄로 구분해요.">${DASH.esc(this.ui.smsText || "")}</textarea>
+            <div class="move-actions">
+              <button type="button" class="btn" data-act="fx" data-mod="cards" data-op="parse">인식</button>
+              <button type="button" class="btn ghost" data-act="fx" data-mod="cards" data-op="sample">예시 문자 넣어보기</button>
+            </div>
+            ${smsRows.length ? `<div class="sms-preview">${smsRows.map((r, i) => `<div class="sms-row${r.dup ? " is-dup" : ""}">
+              <select class="inp" data-act="fx" data-mod="cards" data-op="smsfield" data-i="${i}" data-field="cardId" aria-label="카드">${cardOptions(r.cardId)}</select>
+              <input class="inp" type="number" data-act="fx" data-mod="cards" data-op="smsfield" data-i="${i}" data-field="amount" value="${r.amount}" aria-label="금액">
+              <input class="inp" data-act="fx" data-mod="cards" data-op="smsfield" data-i="${i}" data-field="merchant" value="${DASH.esc(r.merchant)}" maxlength="40" aria-label="가맹점">
+              <p class="sub">${r.date.replace(/-/g, ".")}${r.issuer ? " · " + DASH.esc(r.issuer) : ""}${r.cancel ? ` <span class="camp-flag overdue">취소</span>` : ""}${r.dup ? ` <span class="pill-tag">중복</span>` : ""}</p>
+            </div>`).join("")}</div>
+            <p class="sub">${smsRows.some(r => r.dup) ? "같은 날짜·금액·가맹점은 저장하지 않아요." : "카드, 금액, 가맹점을 고친 뒤 저장하세요."}</p>
+            <button type="button" class="btn" data-act="fx" data-mod="cards" data-op="savesms">한 번에 저장</button>` : ""}
+          </div>`}
+        </div></div>` : this.ui.modal === "guide" ? `<div class="modal-back"><div class="card modal">
+          <div class="card-h"><h2>단축어 연동</h2><button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="closemodal">닫기</button></div>
+          <ol class="guide-steps">
+            <li>아이폰 <b>단축어</b> 앱에서 <b>자동화</b>를 만듭니다.</li>
+            <li>조건은 <b>메시지</b>로, 카드사 번호가 보낸 문자만 고릅니다.</li>
+            <li>동작에서 문자 본문을 <b>URL 인코딩</b>합니다.</li>
+            <li><b>URL 열기</b>에 아래 주소 뒤를 이어 인코딩된 문자를 붙입니다.</li>
+          </ol>
+          <p class="shortcut-url" id="shortcut-url"><span>https://smik617-code.github.io/my-dashboard/</span><span>?tab=cards&amp;sms=</span></p>
+          <div class="move-actions">
+            <button type="button" class="btn" data-act="fx" data-mod="cards" data-op="copyurl">주소 복사</button>
+            <button type="button" class="btn ghost" data-act="fx" data-mod="cards" data-op="testrun">테스트 실행</button>
           </div>
-        </form></div>` : this.ui.modal === "card" ? `<div class="modal-back"><form class="card modal" data-form="fx" data-mod="cards" data-op="${editing ? "editcard" : "addcard"}" data-id="${editing ? editing.id : ""}">
+          <p class="sub">${this.ui.copied ? "주소를 복사했어요." : "테스트는 (예시) 문자를 이 브라우저에 한 번 넣어 봐요."}</p>
+        </div></div>` : this.ui.modal === "card" ? `<div class="modal-back"><form class="card modal" data-form="fx" data-mod="cards" data-op="${editing ? "editcard" : "addcard"}" data-id="${editing ? editing.id : ""}">
           <div class="card-h"><h2>${editing ? "카드 편집" : "카드 추가"}</h2><button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="closemodal">닫기</button></div>
           <div class="stack">
             <input class="inp" name="name" maxlength="40" placeholder="카드명" required value="${DASH.esc(draft.name != null ? draft.name : (editing ? editing.name : ""))}">
@@ -130,6 +206,7 @@
             <input class="inp" type="number" name="benefitRate" min="0" max="100" step="0.1" placeholder="예상 혜택률 %" value="${draft.benefitRate != null ? draft.benefitRate : (editing ? editing.benefitRate || "" : "")}">
             <input class="inp" type="number" name="benefitAmt" min="0" step="1" placeholder="혜택 금액 (원)" value="${draft.benefitAmt != null ? draft.benefitAmt : (editing ? editing.benefitAmt : "")}">
             <input class="inp" name="benefitMemo" maxlength="40" placeholder="혜택 메모" value="${DASH.esc(draft.benefitMemo != null ? draft.benefitMemo : (editing ? editing.benefitMemo || "" : ""))}">
+            <input class="inp" name="keywords" maxlength="40" placeholder="매칭 키워드 (예: 신한)" value="${DASH.esc(draft.keywords != null ? draft.keywords : (editing ? editing.keywords || "" : ""))}">
             <div class="color-row">
               ${CARD_COLORS.map(c => `<button type="button" class="swatch${c.toLowerCase() === String(colorVal).toLowerCase() ? " on" : ""}" style="background:${c}" data-act="fx" data-mod="cards" data-op="swatch" data-val="${c}" aria-label="${c}"></button>`).join("")}
               <input class="color-input" type="color" name="color" value="${colorVal}" aria-label="카드 포인트 컬러">
@@ -155,6 +232,8 @@
               <button type="button" class="btn ghost sm" data-act="fx" data-mod="cards" data-op="opencard">+ 카드</button>
             </div>
           </div>
+          <button type="button" class="btn ghost sm perf-link" data-act="fx" data-mod="cards" data-op="openguide">단축어 연동</button>
+          ${this.ui.notice ? `<p class="sub">${DASH.esc(this.ui.notice)}</p>` : ""}
         </section>
         <section class="card perf-sum">
           <div class="perf-sum-row">
@@ -188,8 +267,77 @@
         benefitAmt,
         benefitRate: rate,
         benefitMemo: (v.benefitMemo || "").trim().slice(0, 40),
+        keywords: (v.keywords || "").trim().slice(0, 40),
         color
       };
+    },
+    sampleSms() {
+      return "[신한카드] 승인\n12/12 14:22\n12,500원 일시불\n(예시) 스타벅스\n\n[현대카드] 승인취소\n(예시) 이마트\n8,900원\n12.12 18:01\n\n삼성카드 승인 2026-12-12 15,000원 (예시) 올리브영";
+    },
+    parseInto(S, text) {
+      const rows = (G.parseCardSmsText || (() => []))(text, S.cards || []);
+      this.ui.smsText = text;
+      this.ui.smsRows = this.markDups(S, rows);
+      this.ui.logMode = "sms";
+      this.ui.modal = "log";
+    },
+    consumeLink(S) {
+      const url = new URL(location.href);
+      const hashBody = (location.hash || "").replace(/^#/, "");
+      const hq = hashBody.indexOf("?");
+      const hashView = (hq >= 0 ? hashBody.slice(0, hq) : hashBody).split("&")[0];
+      const hashParams = new URLSearchParams(hq >= 0 ? hashBody.slice(hq + 1) : "");
+      const pick = key => url.searchParams.get(key) || hashParams.get(key) || "";
+      const tab = pick("tab") || (hashView === "cards" ? "cards" : "");
+      const sms = pick("sms");
+      const amount = pick("amount");
+      const merchant = pick("merchant");
+      const card = pick("card");
+      const date = pick("date");
+      const sensitive = !!(sms || amount || merchant || card || date || pick("tab"));
+      let viewName = "";
+      if (tab === "cards" || sensitive) viewName = "cards";
+      else if (tab) viewName = tab;
+      let message = "";
+      let undoIds = [];
+      if (sms || amount) {
+        let text = sms;
+        if (!text) text = [card, date, merchant, amount ? amount + "원" : "", "승인"].filter(Boolean).join("\n");
+        const rows = (G.parseCardSmsText || (() => []))(text, S.cards || []);
+        if (!rows.length) message = "문자에서 금액을 찾지 못했어요.";
+        else {
+        if (card) {
+          const hit = (S.cards || []).find(c => c.id === card || cardLabel(c.name).includes(card) || String(c.keywords || "").includes(card));
+          if (hit) rows.forEach(r => { r.cardId = hit.id; });
+        }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(date)) rows.forEach(r => { r.date = date; r.month = date.slice(0, 7); });
+        if (merchant && rows[0]) rows[0].merchant = merchant.slice(0, 40);
+        if (amount && rows[0]) {
+          const n = Math.abs(Math.round(Number(String(amount).replace(/,/g, "")) || 0));
+          rows[0].amount = rows[0].cancel ? -n : n;
+        }
+        const res = this.commitRows(S, rows);
+        undoIds = res.ids;
+        const first = (S.cardLogs || []).find(l => res.ids.includes(l.id));
+        if (res.saved) message = "단축어로 기록됐어요: " + (first ? first.memo + " " + wonComma(first.amount) : res.saved + "건");
+        else message = "이미 있는 기록이라 건너뛰었어요.";
+        if (res.skipped && res.saved) message += " · 중복 " + res.skipped + "건은 건너뛰었어요.";
+        }
+      }
+      if (sensitive) {
+        ["sms", "amount", "merchant", "card", "date", "tab"].forEach(k => url.searchParams.delete(k));
+        const hash = viewName ? "#" + viewName : (hashView && hashView.indexOf("=") < 0 ? "#" + hashView : "");
+        const search = url.searchParams.toString();
+        history.replaceState(null, "", url.pathname + (search ? "?" + search : "") + hash);
+      }
+      return { view: viewName, message, undoIds };
+    },
+    undoLast(S) {
+      const ids = new Set(this.ui.undoIds || []);
+      if (!ids.size) return false;
+      S.cardLogs = (S.cardLogs || []).filter(l => !ids.has(l.id));
+      this.ui.undoIds = [];
+      return true;
     },
     handle(kind, el, api, v) {
       const S = api.S;
@@ -197,7 +345,53 @@
       if (op === "prev") this.ui.month = DASH.shiftMonth(this.ui.month || monthNow(), -1);
       else if (op === "next") this.ui.month = DASH.shiftMonth(this.ui.month || monthNow(), 1);
       else if (op === "filter") this.ui.filter = el.dataset.val || "all";
-      else if (op === "openlog") { this.ui.modal = "log"; this.ui.draft = null; }
+      else if (op === "openlog") { this.ui.modal = "log"; this.ui.draft = null; this.ui.logMode = this.ui.logMode || "manual"; }
+      else if (op === "openguide") { this.ui.modal = "guide"; this.ui.copied = false; }
+      else if (op === "logmode") { this.ui.logMode = el.dataset.val === "sms" ? "sms" : "manual"; this.ui.modal = "log"; }
+      else if (op === "sample") { this.parseInto(S, this.sampleSms()); }
+      else if (op === "parse") {
+        const area = document.querySelector("[data-sms-text]");
+        this.parseInto(S, area ? area.value : (this.ui.smsText || ""));
+      }
+      else if (op === "smsfield") {
+        const row = (this.ui.smsRows || [])[+el.dataset.i];
+        if (!row) return false;
+        if (el.dataset.field === "cardId") row.cardId = el.value;
+        if (el.dataset.field === "amount") row.amount = Math.round(Number(el.value) || 0);
+        if (el.dataset.field === "merchant") row.merchant = String(el.value || "").trim().slice(0, 40);
+        row.cancel = row.amount < 0;
+        this.markDups(S, this.ui.smsRows);
+      }
+      else if (op === "savesms") {
+        const rows = this.ui.smsRows || [];
+        const res = this.commitRows(S, rows);
+        this.ui.notice = res.saved ? res.saved + "건을 저장했어요." + (res.skipped ? " 중복 " + res.skipped + "건은 건너뛰었어요." : "") : "저장할 새 기록이 없어요. 중복은 건너뛰었어요.";
+        this.ui.modal = "";
+        this.ui.filter = "log";
+        if (res.ids.length) {
+          const first = S.cardLogs.find(l => l.id === res.ids[0]);
+          if (first && first.month) this.ui.month = first.month;
+        }
+      }
+      else if (op === "copyurl") {
+        const node = document.getElementById("shortcut-url");
+        const value = (node && (node.value || node.textContent) || "https://smik617-code.github.io/my-dashboard/?tab=cards&sms=").trim();
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(value).catch(() => {});
+        if (node && window.getSelection) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        this.ui.copied = true;
+        this.ui.modal = "guide";
+      }
+      else if (op === "testrun") {
+        const sample = "[신한카드] 승인\n3,300원\n(예시) 단축어카페";
+        location.href = location.pathname + "?tab=cards&sms=" + encodeURIComponent(sample);
+        return "silent";
+      }
       else if (op === "opencard") { this.ui.modal = "card"; this.ui.editId = ""; this.ui.draft = { color: "#007AFF" }; }
       else if (op === "editopen") {
         const c = (S.cards || []).find(x => x.id === el.dataset.id);
@@ -559,5 +753,6 @@
     }
   };
 
+  G.DASH_CARDS = cards;
   [cards, nospend, subs, impulse].forEach(mod => G.DASH_MODULES.push(mod));
 })(window);

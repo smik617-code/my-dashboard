@@ -60,7 +60,7 @@
     return cells;
   };
   const ex = item => item && item.example ? `<span class="pill-tag">예시</span>` : "";
-  const segment = (mod, op, current, items) => `<div class="segment${items.length > 4 ? " segment-scroll" : ""}" role="tablist">${items.map(([id, label]) => `<button type="button" class="segment-btn${current === id ? " on" : ""}" data-act="fx" data-mod="${mod}" data-op="${op}" data-val="${esc(id)}">${esc(label)}</button>`).join("")}</div>`;
+  const segment = (mod, op, current, items) => `<div class="segment${items.length > 4 ? " segment-wrap" : ""}" role="tablist">${items.map(([id, label]) => `<button type="button" class="segment-btn${current === id ? " on" : ""}" data-act="fx" data-mod="${mod}" data-op="${op}" data-val="${esc(id)}">${esc(label)}</button>`).join("")}</div>`;
   const flag = ymd => {
     const n = daysLeft(ymd);
     if (n < 0) return `<span class="camp-flag overdue">만료</span>`;

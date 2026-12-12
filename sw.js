@@ -1,10 +1,11 @@
-const CACHE = "seungmi-dashboard-v3";
+const CACHE = "seungmi-dashboard-v4";
 const SHELL = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
   "./features/shared.js",
+  "./features/sync.js",
   "./features/sms.js",
   "./features/money.js",
   "./features/life.js",
@@ -58,8 +59,10 @@ function shellStrategy(event, req) {
 
 self.addEventListener("fetch", event => {
   const req = event.request;
+  let url;
+  try { url = new URL(req.url); } catch (e) { return; }
+  if (url.hostname === "my-dashboard-sync.yns-invito.workers.dev" || url.hostname.endsWith(".workers.dev")) return;
   if (req.method !== "GET") return;
-  const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   event.respondWith(isNetworkFirst(url) ? networkFirst(req) : shellStrategy(event, req));
 });

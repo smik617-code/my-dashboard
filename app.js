@@ -209,7 +209,10 @@
     const raw = JSON.parse(localStorage.getItem(KEY) || "null");
     S = migrate(Object.assign(DEFAULT(), raw || {}), raw);
   } catch (e) { S = syncNav(DEFAULT()); }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+  const save = opts => {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    if (!(opts && opts.remote) && window.DASH_SYNC && DASH_SYNC.onLocalChange) DASH_SYNC.onLocalChange();
+  };
 
   let editAll = false;
   let calCursor = null, calSelected = null, bulkDraft = "", bulkMsg = "";
@@ -1332,6 +1335,7 @@
       S = DEFAULT();
       editAll = false;
       Object.keys(editSec).forEach(k => { delete editSec[k]; });
+      save();
       render();
     }
   });
@@ -1446,6 +1450,20 @@
     }
   });
   if (pendingToast) showToast(pendingToast.message, pendingToast.undoIds);
+
+  window.DASH_APP = {
+    snapshot: () => JSON.parse(JSON.stringify(S)),
+    applyShared: (partial, keys) => {
+      const incoming = partial && typeof partial === "object" ? partial : {};
+      (keys || []).forEach(key => {
+        if (Object.prototype.hasOwnProperty.call(incoming, key)) S[key] = JSON.parse(JSON.stringify(incoming[key]));
+      });
+      S = migrate(S, S);
+      save({ remote: true });
+      render();
+    }
+  };
+  if (window.DASH_SYNC && DASH_SYNC.bind) DASH_SYNC.bind(window.DASH_APP);
 
   render();
   setInterval(() => {

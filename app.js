@@ -6,7 +6,7 @@
   const uid = () => "x" + Math.random().toString(36).slice(2, 9);
   const OLD_ROUTINE_IDS = new Set(["r1", "r2", "r3", "r4", "r5", "r6", "r7"]);
 
-  const NAV_ITEMS = (D.navItems && D.navItems.length) ? D.navItems : [
+  const baseNav = (D.navItems && D.navItems.length) ? D.navItems.slice() : [
     { id: "home", icon: "🏠", label: "홈" },
     { id: "routine", icon: "⏰", label: "하루 루틴" },
     { id: "blog", icon: "📝", label: "블로그" },
@@ -14,9 +14,48 @@
     { id: "move", icon: "🏡", label: "입주 일정" },
     { id: "market", icon: "📈", label: "시장 브리핑" }
   ];
+  (window.DASH_MODULES || []).forEach(m => {
+    if (!m || m.nav === false || !m.id || !m.label) return;
+    if (!baseNav.some(i => i.id === m.id)) baseNav.push({ id: m.id, label: m.label, icon: "•" });
+  });
+  const NAV_ITEMS = baseNav;
+  const NAV_GROUPS = [
+    { label: "오늘", ids: ["home", "routine"] },
+    { label: "재무·소비", ids: ["cards", "nospend", "subs", "impulse"] },
+    { label: "생활·케어", ids: ["fridge", "beauty", "pet"] },
+    { label: "프로젝트", ids: ["blog", "wedding", "move", "market"] }
+  ];
+  const MOBILE_TABS = [
+    { id: "home", label: "홈" },
+    { id: "cards", label: "카드" },
+    { id: "fridge", label: "냉장고" },
+    { id: "blog", label: "블로그" },
+    { id: "menu", label: "전체 메뉴" }
+  ];
   const NAV_IDS = NAV_ITEMS.map(i => i.id);
   const navMeta = id => NAV_ITEMS.find(i => i.id === id) || { id, icon: "•", label: id };
-  const PIN_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M16 9V4h1V2H7v2h1v5c0 1.66-1.34 3-3 3v2h5.2v7h1.6v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>';
+  const icon = (name, size = 22) => {
+    const paths = {
+      home: '<path d="M4 10.75 12 4l8 6.75V20a1 1 0 0 1-1 1h-5.2v-6.1H10.2V21H5a1 1 0 0 1-1-1Z"/>',
+      routine: '<circle cx="12" cy="12" r="8"/><path d="M12 8.2V12l2.8 1.8"/>',
+      blog: '<path d="M7 3.75h7.1L19.25 9v11a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.75a1 1 0 0 1 1-1Z"/><path d="M14 3.75V9h5.2"/><path d="M8.6 13h6.8M8.6 16.2h4.6"/>',
+      wedding: '<path d="M12 19.2s-6.4-3.9-6.4-7.7a3.5 3.5 0 0 1 6.4-1.9 3.5 3.5 0 0 1 6.4 1.9c0 3.8-6.4 7.7-6.4 7.7Z"/>',
+      move: '<path d="M3.8 8.2 12 4.2l8.2 4L12 12.2 3.8 8.2Z"/><path d="M3.8 8.2V16L12 20l8.2-4V8.2"/><path d="M12 12.2V20"/>',
+      market: '<path d="M4 19.5V5"/><path d="M4 19.5h16"/><path d="M7.2 15.2 10.6 11l3 2.4 4.2-5.2"/><path d="M14.2 8.2H17.8v3.6"/>',
+      cards: '<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M3.5 10h17"/>',
+      nospend: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/>',
+      subs: '<path d="M6 7h12v3.5H6zM6 13.5h12V17H6z"/>',
+      impulse: '<circle cx="12" cy="12" r="8"/><path d="M10 9.5v5M14 9.5v5"/>',
+      fridge: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6.5v1.5M9 13.5v3"/>',
+      beauty: '<path d="M9 3h6v3.5H9zM8 6.5h8l.8 14H7.2z"/>',
+      pet: '<circle cx="7.2" cy="8" r="1.7"/><circle cx="12" cy="6.2" r="1.7"/><circle cx="16.8" cy="8" r="1.7"/><path d="M8.2 13.2c.4 2.6 1.8 4.2 3.8 4.2s3.4-1.6 3.8-4.2c-1 .8-2.3 1.2-3.8 1.2s-2.8-.4-3.8-1.2z"/>',
+      menu: '<path d="M5 7h14M5 12h14M5 17h14"/>',
+      pin: '<path d="M9 4h6"/><path d="M10 4 9.2 9.2 6.4 11.4V13h11.2v-1.6L14.8 9.2 14 4"/><path d="M12 13v7"/>',
+      mark: '<circle cx="12" cy="12" r="3.2"/>'
+    };
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.mark}</svg>`;
+  };
+  const PIN_SVG = icon("pin", 15);
   function syncNav(state) {
     const known = new Set(NAV_IDS);
     let pinned = Array.isArray(state.navPinned) ? state.navPinned.filter(id => known.has(id)) : [];
@@ -28,17 +67,39 @@
     state.navOrder = order;
     return state;
   }
+  function navButton(id, label, on, withPin) {
+    const pinned = (S.navPinned || []).includes(id);
+    return `<div class="nav-item${on ? " active" : ""}${pinned ? " pinned" : ""}" data-id="${esc(id)}">
+      <button type="button" class="nav-go" data-view="${esc(id)}"><span class="ic">${icon(id)}</span><span class="lb">${esc(label || navMeta(id).label)}</span></button>
+      ${withPin ? `<button type="button" class="nav-pin" data-id="${esc(id)}" aria-label="${pinned ? "고정 해제" : "메뉴 고정"}" aria-pressed="${pinned ? "true" : "false"}" title="${pinned ? "고정 해제" : "위에 고정"}">${PIN_SVG}</button>` : ""}
+    </div>`;
+  }
   function renderNav() {
     const box = document.getElementById("nav-list");
     if (!box) return;
-    const pinnedSet = new Set(S.navPinned);
-    box.innerHTML = [...S.navPinned, ...S.navOrder].map(id => {
-      const m = navMeta(id), pinned = pinnedSet.has(id), on = view === id;
-      return `<div class="nav-item${on ? " active" : ""}${pinned ? " pinned" : ""}" data-view="${esc(id)}" data-id="${esc(id)}">
-        <button type="button" class="nav-go" data-view="${esc(id)}"><span class="ic">${m.icon}</span><span class="lb">${esc(m.label)}</span></button>
-        <button type="button" class="nav-pin" data-id="${esc(id)}" aria-label="${pinned ? "고정 해제" : "메뉴 고정"}" aria-pressed="${pinned ? "true" : "false"}" title="${pinned ? "고정 해제" : "위에 고정"}">${PIN_SVG}</button>
-      </div>`;
-    }).join("");
+    const mobile = window.matchMedia("(max-width:760px)").matches;
+    if (mobile) {
+      const primary = new Set(["home", "cards", "fridge", "blog"]);
+      box.innerHTML = MOBILE_TABS.map(tab => {
+        if (tab.id === "menu") {
+          const on = !primary.has(view);
+          return `<div class="nav-item${on ? " active" : ""}"><button type="button" class="nav-go" data-view="menu"><span class="ic">${icon("menu")}</span><span class="lb">전체 메뉴</span></button></div>`;
+        }
+        return navButton(tab.id, tab.label, view === tab.id, false);
+      }).join("");
+    } else {
+      box.innerHTML = NAV_GROUPS.map(group => `<div class="nav-group"><div class="nav-label">${esc(group.label)}</div>${group.ids.filter(id => NAV_IDS.includes(id)).map(id => navButton(id, navMeta(id).label, view === id, true)).join("")}</div>`).join("");
+    }
+    const sheet = document.getElementById("sheet-body");
+    if (sheet) {
+      sheet.innerHTML = NAV_GROUPS.map(group => `<section class="sheet-sec"><h3>${esc(group.label)}</h3><div class="sheet-grid">${group.ids.filter(id => NAV_IDS.includes(id)).map(id => `<button type="button" class="sheet-item${view === id ? " on" : ""}" data-view="${esc(id)}"><span class="ic">${icon(id, 22)}</span><span>${esc(navMeta(id).label)}</span></button>`).join("")}</div></section>`).join("");
+    }
+  }
+  function setSheet(open) {
+    const back = document.getElementById("sheet-back");
+    if (!back) return;
+    back.hidden = !open;
+    document.body.classList.toggle("sheet-open", !!open);
   }
   function togglePin(id) {
     if (!NAV_IDS.includes(id)) return;
@@ -61,7 +122,8 @@
     });
   }
 
-  const DEFAULT = () => ({
+  const DEFAULT = () => {
+    const base = {
     routineWeekday: clone(D.routineWeekday || []),
     routineWeekend: clone(D.routineWeekend || []),
     routineSplit: true,
@@ -77,8 +139,14 @@
     blogName: D.blogName,
     navOrder: NAV_IDS.slice(),
     navPinned: [],
-    calMemos: {}
-  });
+    calMemos: {},
+    weddingPay: [],
+    movePay: [],
+    theme: "light"
+  };
+    (window.DASH_MODULES || []).forEach(mod => { if (mod.defaults) Object.assign(base, mod.defaults()); });
+    return base;
+  };
   const clampPct = v => Math.min(100, Math.max(0, Math.round(Number(v) || 0)));
   const LEGACY_MOVE = new Set(["h1", "h2", "h3", "h4"]);
 
@@ -129,6 +197,10 @@
     if (!state.moveIn || !state.moveIn.date) state.moveIn = clone(D.moveIn);
     if (!state.blogName) state.blogName = D.blogName;
     state.calMemos = normalizeCalMemos(state.calMemos);
+    state.weddingPay = normalizePays(state.weddingPay);
+    state.movePay = normalizePays(state.movePay);
+    state.theme = state.theme === "dark" ? "dark" : "light";
+    (window.DASH_MODULES || []).forEach(mod => { if (mod.normalize) mod.normalize(state); });
     syncNav(state);
     return state;
   }
@@ -169,14 +241,41 @@
   function header() {
     const t = kst(), [y, m, d] = t.ymd.split("-").map(Number);
     const wd = ["일", "월", "화", "수", "목", "금", "토"][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-    document.getElementById("date").textContent = `${y}년 ${m}월 ${d}일 ${wd}요일`;
-    const h = t.hh, hi = h < 5 ? "늦은 시간이에요" : h < 12 ? "좋은 아침이에요" : h < 18 ? "좋은 오후예요" : "좋은 저녁이에요";
-    document.getElementById("greet").textContent = `${D.owner} 님, ${hi} ☀`;
+    const hi = t.hh < 5 ? "늦은 시간이에요" : t.hh < 12 ? "좋은 아침이에요" : t.hh < 18 ? "좋은 오후예요" : "좋은 저녁이에요";
+    const title = view === "home" ? D.owner : (navMeta(view).label || "대시보드");
+    const dateEl = document.getElementById("date");
+    const greetEl = document.getElementById("greet");
+    const subEl = document.getElementById("greet-sub");
+    const compactEl = document.getElementById("compact-title");
+    if (dateEl) dateEl.textContent = `${y}년 ${m}월 ${d}일 ${wd}요일`;
+    if (greetEl) greetEl.textContent = title;
+    if (compactEl) compactEl.textContent = title;
+    if (subEl) subEl.textContent = view === "home" ? hi : `${D.owner} 님, ${hi}`;
     const b = document.getElementById("edit-all");
     if (b) {
       b.textContent = editAll ? "편집 마치기" : "전체 편집";
       b.classList.toggle("ghost", !editAll);
     }
+    applyTheme();
+  }
+  function applyTheme() {
+    const dark = S && S.theme === "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#000000" : "#F2F2F7");
+    const btn = document.getElementById("theme-toggle");
+    if (btn) {
+      btn.setAttribute("aria-label", dark ? "라이트 모드로 전환" : "다크 모드로 전환");
+      btn.setAttribute("aria-pressed", dark ? "true" : "false");
+    }
+  }
+  function featureApi() {
+    return { S, esc, uid, isEdit, editBtn };
+  }
+  function runFeature(kind, el, v) {
+    const mod = (window.DASH_MODULES || []).find(m => m.id === (el.dataset && el.dataset.mod));
+    if (!mod || !mod.handle) return false;
+    return mod.handle(kind, el, featureApi(), v);
   }
 
   // ---- routine
@@ -209,12 +308,12 @@
     const addForm = `<form class="row-add" data-form="routine" data-kind="${kind}">
       <input class="inp" type="time" name="time" required value="09:00">
       <input class="inp grow" name="title" placeholder="항목 이름 (예: 블로그 글 쓰기)" required>
-      <button class="btn" type="submit">+ 추가</button>
+      <button class="btn" type="submit">추가</button>
     </form>`;
     return `<section class="card routine-pane ${kind}${today ? " is-today" : ""}">
-      <div class="card-h"><h2>${title}</h2><div class="card-actions">${today ? '<span class="pill-tag">오늘</span>' : ""}<span class="pill-tag">${st.total ? `${st.done} / ${st.total} 완료` : "비어 있음"}</span>${full ? "" : editBtn(sec)}</div></div>
+      <div class="card-h"><h2>${title}</h2><div class="card-actions">${today ? '<span class="pill-tag accent">오늘</span>' : ""}<span class="pill-tag">${st.total ? `${st.done} / ${st.total} 완료` : "비어 있음"}</span>${full ? "" : editBtn(sec)}</div></div>
       ${st.total ? `<div class="bar"><i style="width:${st.pct}%"></i></div><div class="sub">오늘 ${st.pct}% 달성 · 체크는 날짜별로 따로 저장돼요</div>` : ""}
-      ${today && st.next ? `<div class="info next-info"><b>다음 할 일</b> · ${esc(st.next.time)} ${esc(st.next.title)}</div>` : today && st.total && !st.next ? `<div class="info">오늘 루틴을 모두 마쳤어요 🎉</div>` : ""}
+      ${today && st.next ? `<div class="info next-info"><b>다음 할 일</b> · ${esc(st.next.time)} ${esc(st.next.title)}</div>` : today && st.total && !st.next ? `<div class="info">오늘 루틴을 모두 마쳤어요.</div>` : ""}
       <ul class="list">${rows || empty}</ul>
       ${(full || editing || !st.total) ? addForm : ""}</section>`;
   }
@@ -292,6 +391,7 @@
       <div class="card-h">
         <h2>${y}년 ${m}월</h2>
         <div class="card-actions">
+          <button type="button" class="btn ghost sm" data-act="ics">캘린더 파일</button>
           <a class="btn ghost sm" href="https://timetreeapp.com/" target="_blank" rel="noopener noreferrer">타임트리 열기</a>
           <button type="button" class="btn ghost sm" data-act="calprev" aria-label="이전 달">이전</button>
           <button type="button" class="btn ghost sm" data-act="calnext" aria-label="다음 달">다음</button>
@@ -352,8 +452,10 @@
       <form data-form="routineBulk">
         <textarea class="bulk-area" name="text" rows="6" placeholder="평일 07:00 기상&#10;주말 09:00 늦잠">${esc(bulkDraft)}</textarea>
         <div class="bulk-actions">
-          <label class="bulk-opt"><input type="radio" name="mode" value="replace" checked> 기존 목록 교체</label>
-          <label class="bulk-opt"><input type="radio" name="mode" value="add"> 추가</label>
+          <div class="segment fit" role="radiogroup" aria-label="입력 방식">
+            <label class="segment-btn"><input type="radio" name="mode" value="replace" checked>기존 목록 교체</label>
+            <label class="segment-btn"><input type="radio" name="mode" value="add">추가</label>
+          </div>
           <button class="btn" type="submit">적용</button>
         </div>
       </form>
@@ -406,10 +508,10 @@
     return `<section class="card"><div class="card-h"><h2>협찬 · 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${S.sponsors.filter(s => s.status !== "완료").length}건 진행 중</span>${editBtn("sponsors")}</div></div>
       <div class="tbl-wrap"><table><thead><tr><th>이름</th><th>마감</th><th>상태</th>${on ? "<th></th>" : ""}</tr></thead><tbody>
       ${rows.map(s => `<tr>
-        <td>${on ? `<input class="inp edit-inline" data-act="sname" data-id="${s.id}" value="${esc(s.name)}">` : esc(s.name)}</td>
-        <td>${on ? `<input class="inp" type="date" data-act="sdue" data-id="${s.id}" value="${esc(s.due || "")}">` : esc(s.due || "")}</td>
-        <td><button class="badge ${cls(s.status)}" data-act="sstat" data-id="${s.id}" title="눌러서 상태 바꾸기">${esc(s.status)}</button></td>
-        ${on ? `<td><button class="x" data-act="sdel" data-id="${s.id}" title="삭제">✕</button></td>` : ""}</tr>`).join("") || '<tr><td colspan="4" class="sub">등록된 협찬이 없어요.</td></tr>'}
+        <td data-label="이름">${on ? `<input class="inp edit-inline" data-act="sname" data-id="${s.id}" value="${esc(s.name)}">` : esc(s.name)}</td>
+        <td data-label="마감">${on ? `<input class="inp" type="date" data-act="sdue" data-id="${s.id}" value="${esc(s.due || "")}">` : esc(s.due || "")}</td>
+        <td data-label="상태"><button class="badge ${cls(s.status)}" data-act="sstat" data-id="${s.id}" title="눌러서 상태 바꾸기">${esc(s.status)}</button></td>
+        ${on ? `<td data-label=""><button class="x" data-act="sdel" data-id="${s.id}" title="삭제">✕</button></td>` : ""}</tr>`).join("") || '<tr><td colspan="4" class="sub">등록된 협찬이 없어요.</td></tr>'}
       </tbody></table></div>
       <div class="sub" style="margin-top:8px">상태 뱃지를 누르면 대기 → 진행중 → 완료 → 지연 순으로 바뀌어요.</div>
       ${on ? `<form class="row-add" data-form="sponsor"><input class="inp grow" name="name" placeholder="협찬/체험단 이름" required><input class="inp" type="date" name="due"><button class="btn">추가</button></form>` : ""}</section>`;
@@ -419,7 +521,7 @@
   // campaigns[]: site, campaign, status, announceDate, reviewDeadline, offer, memo
   // status: 신청완료 | 선정 | 미선정 | 리뷰 작성 중 | 등록 완료
   // announceDate, reviewDeadline: YYYY-MM-DD, or "" / null when unknown
-  let campaignCache = null, campaignError = null, campaignLoading = false;
+  let campaignCache = null, campaignError = null, campaignLoading = false, campaignFilter = "all";
   const CAMPAIGN_CLOSED = new Set(["등록 완료", "미선정"]);
   const CAMPAIGN_BADGE = {
     "신청완료": "apply",
@@ -473,6 +575,21 @@
       return ra.name.localeCompare(rb.name, "ko");
     });
   }
+  function campaignMatches(c) {
+    const status = String((c && c.status) || "").trim();
+    const closed = CAMPAIGN_CLOSED.has(status);
+    const urg = campaignUrgency(c);
+    if (campaignFilter === "active") return !closed;
+    if (campaignFilter === "due") return urg === "soon" || urg === "overdue";
+    if (campaignFilter === "closed") return closed;
+    return true;
+  }
+  function campaignFilterBar() {
+    const items = [["all", "전체"], ["active", "진행"], ["due", "마감"], ["closed", "완료"]];
+    return `<div class="segment" role="tablist" aria-label="체험단 필터">${items.map(([id, label]) =>
+      `<button type="button" class="segment-btn${campaignFilter === id ? " on" : ""}" role="tab" aria-selected="${campaignFilter === id}" data-act="campfilter" data-filter="${id}">${label}</button>`
+    ).join("")}</div>`;
+  }
   function loadCampaigns() {
     if (campaignLoading) return;
     campaignLoading = true;
@@ -497,16 +614,19 @@
         <p class="sub">체험단 목록을 불러오는 중이에요.</p></section>`;
     }
     const list = sortCampaigns(campaignCache.campaigns);
+    const shown = list.filter(campaignMatches);
     const soonN = list.filter(c => campaignUrgency(c) === "soon").length;
     const lateN = list.filter(c => campaignUrgency(c) === "overdue").length;
     const active = list.filter(c => !CAMPAIGN_CLOSED.has(String(c.status || "").trim())).length;
     const pill = (soonN || lateN) ? `확인할 마감 ${soonN + lateN}건` : `진행 ${active}건`;
-    const hint = `<p class="sub camp-hint">마감 3일 이내는 노란색, 지난 마감은 빨간색이에요. 날짜는 한국 시간 기준이고, 목록은 <code>data/campaigns.json</code>만 수정하면 바뀌어요.</p>`;
+    const hint = `<p class="sub camp-hint">마감 3일 이내는 주황, 지난 마감은 빨강으로 표시해요. 날짜는 한국 시간 기준이고, 목록은 <code>data/campaigns.json</code>만 수정하면 바뀌어요.</p>`;
     if (!list.length) {
-      return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">0건</span></div></div>
+      return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">0건</span>${icsBtn()}</div></div>
         ${hint}<div class="info">아직 등록된 체험단이 없어요. <code>data/campaigns.json</code>에 항목을 추가하면 여기에 보여요.</div></section>`;
     }
-    const rows = list.map(c => {
+    const plain = html => String(html).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    const metaRow = (label, value, always) => (always || (plain(value) && plain(value) !== "—")) ? `<div><dt>${label}</dt><dd>${value}</dd></div>` : "";
+    const rows = shown.map(c => {
       const status = String(c.status || "").trim();
       const badgeCls = CAMPAIGN_BADGE[status] || "";
       const urg = campaignUrgency(c);
@@ -519,12 +639,19 @@
     </tr></thead><tbody>${rows.map(r => `<tr${r.urg ? ` class="camp-${r.urg}"` : ""}>
       <td>${r.site}</td><td>${r.name}</td><td>${r.badge}</td><td>${r.announce}</td><td>${r.deadline}</td><td>${r.offer}</td><td>${r.memo}</td>
     </tr>`).join("")}</tbody></table></div>`;
-    const cards = `<div class="camp-cards">${rows.map(r => `<article class="camp-card${r.urg ? " " + r.urg : ""}">
-      <h3 class="camp-name">${r.name}</h3>
-      <p class="camp-when"><span>발표일</span><b>${r.announce}</b></p>
-    </article>`).join("")}</div>`;
-    return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${esc(pill)}</span></div></div>
-      ${hint}${table}${cards}</section>`;
+    const cards = `<div class="camp-cards">${rows.map(r => {
+      const memoPlain = plain(r.memo);
+      const memo = memoPlain && memoPlain !== "—" ? `<p class="camp-memo">${r.memo}</p>` : "";
+      return `<article class="camp-card${r.urg ? " " + r.urg : ""}">
+        <div class="camp-card-h"><p class="camp-site">${r.site}</p>${r.badge}</div>
+        <h3 class="camp-name">${r.name}</h3>
+        <dl class="camp-meta">${metaRow("발표일", r.announce, true)}${metaRow("리뷰 마감", r.deadline, true)}${metaRow("제공 내역", r.offer, false)}</dl>
+        ${memo}
+      </article>`;
+    }).join("")}</div>`;
+    const body = shown.length ? `${table}${cards}` : `<div class="info">이 조건에 해당하는 체험단이 없어요.</div>`;
+    return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${esc(pill)}</span>${icsBtn()}</div></div>
+      ${campaignFilterBar()}${hint}${body}</section>`;
   }
 
   // ---- todo lists (wedding / move)
@@ -544,9 +671,224 @@
       <ul class="list" style="margin-top:8px">${rows || '<li class="sub">항목을 추가해 보세요.</li>'}</ul>
       ${on ? `<form class="row-add" data-form="${formName}"><input class="inp grow" name="title" placeholder="할 일 추가" required>${withTip ? '<input class="inp" name="tip" placeholder="메모 (선택)">' : ""}<input class="inp" name="due" placeholder="기한 (예: 2027-01-31)" style="width:170px"><button class="btn">추가</button></form>` : ""}</section>`;
   }
+  const PARTNER = "윤택";
+  const payDoneOpen = {};
+  function normalizePays(src) {
+    if (!Array.isArray(src)) return [];
+    return src.filter(x => x && typeof x === "object").map(x => ({
+      id: String(x.id || uid()),
+      title: String(x.title || "").trim().slice(0, 80),
+      mine: Math.max(0, Math.round(Number(x.mine) || 0)),
+      partner: Math.max(0, Math.round(Number(x.partner) || 0)),
+      done: !!x.done
+    })).filter(x => x.title);
+  }
+  function wonKo(n) {
+    n = Math.round(Number(n) || 0);
+    if (!n) return "0원";
+    const sign = n < 0 ? "-" : "";
+    n = Math.abs(n);
+    const eok = Math.floor(n / 1e8);
+    const man = Math.floor((n % 1e8) / 1e4);
+    const rest = n % 1e4;
+    const parts = [];
+    if (eok) parts.push(eok.toLocaleString("ko-KR") + "억");
+    if (man) parts.push(man.toLocaleString("ko-KR") + "만");
+    if (rest) parts.push(rest.toLocaleString("ko-KR"));
+    return sign + parts.join(" ") + " 원";
+  }
+  function payTotals(listKey) {
+    const arr = S[listKey] || [];
+    return arr.reduce((a, i) => {
+      a.mine += i.mine || 0;
+      a.partner += i.partner || 0;
+      return a;
+    }, { mine: 0, partner: 0, sum: 0 });
+  }
+  function syncPayTotals(listKey) {
+    const tot = payTotals(listKey);
+    tot.sum = tot.mine + tot.partner;
+    document.querySelectorAll(`[data-pay-mine="${listKey}"]`).forEach(el => { el.textContent = wonKo(tot.mine); });
+    document.querySelectorAll(`[data-pay-partner="${listKey}"]`).forEach(el => { el.textContent = wonKo(tot.partner); });
+    document.querySelectorAll(`[data-pay-sum="${listKey}"]`).forEach(el => { el.textContent = wonKo(tot.sum); });
+    (S[listKey] || []).forEach(i => {
+      document.querySelectorAll(`[data-pay-row="${CSS.escape(i.id)}"]`).forEach(el => { el.textContent = wonKo((i.mine || 0) + (i.partner || 0)); });
+    });
+  }
+  function payRow(listKey, i, on) {
+    const sum = (i.mine || 0) + (i.partner || 0);
+    return `<li class="pay-row${i.done ? " is-done" : ""}">
+      <input type="checkbox" class="chk" data-act="paychk" data-list="${listKey}" data-id="${i.id}" ${i.done ? "checked" : ""} aria-label="납부 완료">
+      <div class="pay-main">
+        ${on ? `<input class="inp edit-inline" data-act="paytitle" data-list="${listKey}" data-id="${i.id}" value="${esc(i.title)}" maxlength="80">` : `<div class="t ${i.done ? "done" : ""}">${esc(i.title)}</div>`}
+        <div class="pay-amts">
+          <label>${esc(D.owner)}<input class="inp pay-num" type="number" min="0" step="10000" inputmode="numeric" data-act="payamt" data-field="mine" data-list="${listKey}" data-id="${i.id}" value="${i.mine || 0}" aria-label="${esc(D.owner)} 금액"></label>
+          <label>${esc(PARTNER)}<input class="inp pay-num" type="number" min="0" step="10000" inputmode="numeric" data-act="payamt" data-field="partner" data-list="${listKey}" data-id="${i.id}" value="${i.partner || 0}" aria-label="${esc(PARTNER)} 금액"></label>
+        </div>
+        <div class="pay-ko" data-pay-row="${esc(i.id)}">${wonKo(sum)}</div>
+      </div>
+      ${on ? `<button class="x" type="button" data-act="paydel" data-list="${listKey}" data-id="${i.id}" title="삭제">✕</button>` : ""}
+    </li>`;
+  }
+  function payCard(listKey, title) {
+    const on = isEdit(listKey);
+    const arr = S[listKey] || [];
+    const openItems = arr.filter(i => !i.done);
+    const doneItems = arr.filter(i => i.done);
+    const tot = payTotals(listKey);
+    tot.sum = tot.mine + tot.partner;
+    const doneBlock = doneItems.length ? `<details class="pay-done rev-fold" data-list="${listKey}"${payDoneOpen[listKey] ? " open" : ""}>
+      <summary>완료 ${doneItems.length}건</summary>
+      <ul class="list pay-list">${doneItems.map(i => payRow(listKey, i, on)).join("")}</ul>
+    </details>` : "";
+    return `<section class="card pay-card">
+      <div class="card-h"><h2>${esc(title)}</h2><div class="card-actions"><span class="pill-tag" data-pay-sum="${listKey}">${wonKo(tot.sum)}</span>${editBtn(listKey)}</div></div>
+      <div class="pay-totals">
+        <div><span>${esc(D.owner)}</span><b data-pay-mine="${listKey}">${wonKo(tot.mine)}</b></div>
+        <div><span>${esc(PARTNER)}</span><b data-pay-partner="${listKey}">${wonKo(tot.partner)}</b></div>
+        <div><span>합계</span><b data-pay-sum="${listKey}">${wonKo(tot.sum)}</b></div>
+      </div>
+      <ul class="list pay-list">${openItems.map(i => payRow(listKey, i, on)).join("") || '<li class="sub">진행 중인 분담 항목이 없어요.</li>'}</ul>
+      ${doneBlock}
+      ${on ? `<form class="row-add" data-form="pay" data-list="${listKey}">
+        <input class="inp grow" name="title" placeholder="항목 이름 (예: 스드메)" maxlength="80" required>
+        <input class="inp pay-num" type="number" name="mine" min="0" step="10000" inputmode="numeric" placeholder="${esc(D.owner)} 금액" aria-label="${esc(D.owner)} 금액">
+        <input class="inp pay-num" type="number" name="partner" min="0" step="10000" inputmode="numeric" placeholder="${esc(PARTNER)} 금액" aria-label="${esc(PARTNER)} 금액">
+        <button class="btn" type="submit">추가</button>
+      </form>` : `<p class="sub pay-note">금액은 이 브라우저에만 저장돼요. 편집에서 항목을 넣고 지울 수 있어요.</p>`}
+    </section>`;
+  }
+  function timeProgress(target, yearsBack) {
+    const start = shiftYmd(target, -yearsBack);
+    if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(String(target || ""))) return { pct: 0, start: "" };
+    const total = dayNum(target) - dayNum(start);
+    const elapsed = dayNum(kst().ymd) - dayNum(start);
+    const pct = total <= 0 ? 100 : Math.min(100, Math.max(0, Math.round(elapsed / total * 100)));
+    return { pct, start };
+  }
+  function shiftYmd(ymd, years) {
+    const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return "";
+    const dt = new Date(Date.UTC(+m[1] + years, +m[2] - 1, +m[3]));
+    return ymdUTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  }
+  function progressBlock(label, target, yearsBack) {
+    const prog = timeProgress(target, yearsBack);
+    const startLabel = (prog.start || "").replace(/-/g, ".");
+    return `<div class="progress-label"><span>${label}</span><strong>${prog.pct}%</strong></div>
+      <div class="bar"><i style="width:${prog.pct}%"></i></div>
+      ${startLabel ? `<p class="sub dday-note">${startLabel}부터 이날까지 지난 비율이에요.</p>` : ""}`;
+  }
+  function icsBtn() {
+    return `<button type="button" class="btn ghost sm" data-act="ics">캘린더 파일</button>`;
+  }
+  function icsEscape(s) {
+    return String(s || "").replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  }
+  function icsFold(line) {
+    const enc = new TextEncoder();
+    const out = [];
+    let rest = line, first = true;
+    while (rest) {
+      let take = rest.length;
+      const limit = first ? 73 : 72;
+      while (take > 1 && enc.encode(rest.slice(0, take)).length > limit) take -= 1;
+      out.push((first ? "" : " ") + rest.slice(0, take));
+      rest = rest.slice(take);
+      first = false;
+    }
+    return out.join("\r\n");
+  }
+  function icsStamp() {
+    return new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  }
+  function asYmd(v) {
+    const s = String(v || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    if (/^\d{4}-\d{2}$/.test(s)) return s + "-01";
+    return "";
+  }
+  function icsDate(ymd) { return ymd.replace(/-/g, ""); }
+  function nextYmd(ymd) {
+    const [y, m, d] = ymd.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + 1));
+    return ymdUTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+  }
+  function wallParts(ymd, time, plusHours) {
+    const [y, m, d] = ymd.split("-").map(Number);
+    const [hh, mm] = String(time || "12:00").split(":").map(n => parseInt(n, 10) || 0);
+    const dt = new Date(Date.UTC(y, m - 1, d, hh + (plusHours || 0), mm));
+    return ymdUTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()).replace(/-/g, "") + "T" + pad2(dt.getUTCHours()) + pad2(dt.getUTCMinutes()) + "00";
+  }
+  function vevent(uid, summary, description, start, end, timed) {
+    const lines = [
+      "BEGIN:VEVENT",
+      "UID:" + uid,
+      "DTSTAMP:" + icsStamp(),
+      timed ? "DTSTART;TZID=Asia/Seoul:" + start : "DTSTART;VALUE=DATE:" + start,
+      timed ? "DTEND;TZID=Asia/Seoul:" + end : "DTEND;VALUE=DATE:" + end,
+      "SUMMARY:" + icsEscape(summary)
+    ];
+    if (description) lines.push("DESCRIPTION:" + icsEscape(description));
+    lines.push("END:VEVENT");
+    return lines;
+  }
+  function buildIcs(campaigns) {
+    const events = [];
+    const w = S.wedding || {};
+    if (asYmd(w.date)) {
+      events.push(vevent("wedding-ceremony@seungmi-dashboard", "결혼식" + (w.venue ? " · " + w.venue : ""), "승미 대시보드", wallParts(w.date, w.time || "12:00", 0), wallParts(w.date, w.time || "12:00", 2), true));
+    }
+    (S.weddingTodo || []).forEach(item => {
+      const ymd = asYmd(item.due);
+      if (!ymd || !item.title) return;
+      events.push(vevent("wedding-" + item.id + "@seungmi-dashboard", "결혼 준비 · " + item.title, item.done ? "완료" : "", icsDate(ymd), icsDate(nextYmd(ymd)), false));
+    });
+    const move = S.moveIn || {};
+    if (asYmd(move.date)) {
+      events.push(vevent("move-in@seungmi-dashboard", "입주" + (move.place ? " · " + move.place : ""), move.note || "승미 대시보드", icsDate(move.date), icsDate(nextYmd(move.date)), false));
+    }
+    (S.moveTodo || []).forEach(item => {
+      const ymd = asYmd(item.due);
+      if (!ymd || !item.title) return;
+      events.push(vevent("move-" + item.id + "@seungmi-dashboard", "입주 준비 · " + item.title, item.tip || "", icsDate(ymd), icsDate(nextYmd(ymd)), false));
+    });
+    (campaigns || []).forEach(c => {
+      const ymd = asYmd(c && c.reviewDeadline);
+      if (!ymd) return;
+      const name = String(c.campaign || "체험단").trim();
+      let h = 0;
+      const key = [c.site, name, ymd].join("|");
+      for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+      const desc = [c.site, c.status, c.offer, c.memo].filter(Boolean).join("\n");
+      events.push(vevent("camp-" + h.toString(16) + "@seungmi-dashboard", "체험단 마감 · " + name, desc, icsDate(ymd), icsDate(nextYmd(ymd)), false));
+    });
+    (window.DASH_ICS || []).forEach(fn => { try { (fn(S) || []).forEach(lines => events.push(lines)); } catch (err) {} });
+    const zone = ["BEGIN:VTIMEZONE", "TZID:Asia/Seoul", "X-LIC-LOCATION:Asia/Seoul", "BEGIN:STANDARD", "TZOFFSETFROM:+0900", "TZOFFSETTO:+0900", "TZNAME:KST", "DTSTART:19700101T000000", "END:STANDARD", "END:VTIMEZONE"];
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Seungmi Dashboard//KO", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:승미 대시보드", "X-WR-TIMEZONE:Asia/Seoul"].concat(zone, events.flat(), ["END:VCALENDAR"]);
+    return lines.map(icsFold).join("\r\n") + "\r\n";
+  }
+  function saveIcsFile(text) {
+    const blob = new Blob([text], { type: "text/calendar;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "seungmi-calendar.ics";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+  function downloadIcs() {
+    const emit = list => saveIcsFile(buildIcs(list));
+    if (campaignCache && Array.isArray(campaignCache.campaigns)) { emit(campaignCache.campaigns); return; }
+    fetch("data/campaigns.json", { cache: "no-store" })
+      .then(r => r.ok ? r.json() : { campaigns: [] })
+      .then(data => emit(data && Array.isArray(data.campaigns) ? data.campaigns : []))
+      .catch(() => emit([]));
+  }
   function weddingCountCard() {
     const w = S.wedding, n = daysLeft(w.date), on = isEdit("weddingMeta");
-    return `<section class="card"><div class="card-h"><h2>결혼 준비 D-day</h2><div class="card-actions"><span class="pill-tag">💍</span>${editBtn("weddingMeta")}</div></div>
+    return `<section class="card"><div class="card-h"><h2>결혼 준비 D-day</h2><div class="card-actions">${icsBtn()}${editBtn("weddingMeta")}</div></div>
       <div class="big">${dday(w.date)}</div>
       ${on ? `<form class="row-add meta-form" data-form="weddingMeta">
         <input class="inp" type="date" name="date" required value="${esc(w.date)}">
@@ -554,13 +896,14 @@
         <input class="inp grow" name="venue" required value="${esc(w.venue || "")}" placeholder="예식 장소">
         <button class="btn">저장</button></form>`
         : `<div class="sub" style="margin-top:6px">${esc((w.date || "").replace(/-/g, "."))} ${esc(w.time || "")} · ${esc(w.venue || "")}</div>`}
-      <div class="info">${n > 0 ? `결혼식까지 ${n}일 남았어요 (약 ${Math.floor(n / 7)}주).` : n === 0 ? "오늘이 결혼식이에요! 🎉" : "결혼을 축하해요! 🎉"}</div></section>`;
+      ${progressBlock("예식일까지", w.date, 1)}
+      <div class="info">${n > 0 ? `결혼식까지 ${n}일 남았어요 (약 ${Math.floor(n / 7)}주).` : n === 0 ? "오늘이 결혼식이에요." : "결혼을 축하해요."}</div></section>`;
   }
   function moveCountCard() {
     const m = S.moveIn, n = daysLeft(m.date), pct = clampPct(S.moveBalancePct), on = isEdit("moveMeta");
     const months = n > 0 ? `기준일(${(m.date || "").replace(/-/g, ".")})까지 약 ${Math.round(n / 30.4)}개월 남았어요.` : n === 0 ? "오늘이 입주 기준일이에요." : "입주 기준일을 지났어요.";
     return `<section class="card move-hero">
-      <div class="card-h"><h2>입주까지</h2><div class="card-actions"><span class="pill-tag">대략</span>${editBtn("moveMeta")}</div></div>
+      <div class="card-h"><h2>입주까지</h2><div class="card-actions"><span class="pill-tag">대략</span>${icsBtn()}${editBtn("moveMeta")}</div></div>
       <div class="big">${dday(m.date)}</div>
       ${on ? `<form class="row-add meta-form" data-form="moveMeta">
         <input class="inp" type="date" name="date" required value="${esc(m.date)}">
@@ -568,6 +911,7 @@
         <input class="inp grow" name="place" value="${esc(m.place || "")}" placeholder="단지 이름 (동호수는 넣지 마세요)">
         <button class="btn">저장</button></form>`
         : `<div class="sub" style="margin-top:6px">${esc(m.note || "")}</div>`}
+      ${progressBlock("입주일까지", m.date, 2)}
       <div class="progress-label"><span>잔금 준비 진행률</span><strong id="balance-pct-label">${pct}%</strong></div>
       <div class="bar"><i id="balance-pct-bar" style="width:${pct}%"></i></div>
       <p class="tagline">오늘도 우리 집에 한 걸음 가까이</p>
@@ -583,7 +927,7 @@
         <input class="pct-slider" type="range" min="0" max="100" step="1" value="${pct}" data-act="mpct" data-key="${key}" aria-label="${esc(title)}">
         <input class="inp pct-num" type="number" min="0" max="100" step="1" value="${pct}" data-act="mpct" data-key="${key}" aria-label="${esc(title)} 숫자">
       </div>
-      <div class="sub">진행률만 이 브라우저에 저장돼요. 금액은 넣지 마세요.</div></section>`;
+      <div class="sub">이 막대는 진행률만 저장해요. 분담 금액은 아래 카드에, 이 브라우저에만 남아요.</div></section>`;
   }
   function moveChecklistCard() {
     const base = todoCard("moveTodo", "옵션 · 입주 준비 체크리스트", "move", "moveTodo", true);
@@ -592,7 +936,7 @@
       <div class="move-actions">
         <a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">청약당첨된 후 사이트 열기</a>
       </div>
-      <div class="info">잔금 목표액·저축액 같은 금액은 공개 주소에 넣지 않아요. 금액은 청약당첨된 후 사이트에서 관리해 주세요.</div></section>`);
+      <div class="info">체크리스트에는 금액을 넣지 않았어요. 분담 금액은 위 카드에 적으면 이 브라우저에만 저장돼요.</div></section>`);
   }
   function syncPctUI(key, pct) {
     document.querySelectorAll(`[data-pct-num="${key}"]`).forEach(el => { el.textContent = pct; });
@@ -685,25 +1029,39 @@
       const part = weekPart(), st = routineStats(part.listKey);
       const sp = S.sponsors.filter(s => s.status === "진행중" || s.status === "지연").length;
       const m = S.revenue.find(r => r.month === curMonth());
-      const emptyMsg = st.empty ? `${part.label} 루틴을 아직 만들지 않았어요` : st.next ? `다음: ${esc(st.next.time)} ${esc(st.next.title)}` : "모두 완료 🎉";
-      return `<div class="grid home-sum">
-        <section class="card"><div class="card-h"><h2>오늘 루틴</h2><span class="pill-tag">${part.label}${st.total ? ` · ${st.done}/${st.total}` : ""}</span></div><div class="big">${st.empty ? "—" : st.pct}${st.empty ? "" : "<small>%</small>"}</div>${st.empty ? "" : `<div class="bar"><i style="width:${st.pct}%"></i></div>`}<div class="sub">${emptyMsg}</div></section>
-        <section class="card"><div class="card-h"><h2>결혼식</h2><span class="pill-tag">${(S.wedding.date || "").replace(/-/g, ".")}</span></div><div class="big">${dday(S.wedding.date)}</div><div class="sub">${esc(S.wedding.venue || "")}</div></section>
-        <section class="card"><div class="card-h"><h2>입주</h2><span class="pill-tag">${(S.moveIn.date || "").slice(0, 7).replace("-", ".")}경</span></div><div class="big">${dday(S.moveIn.date)}</div><div class="sub">대략 기준일 ${(S.moveIn.date || "").replace(/-/g, ".")}</div></section>
-        <section class="card"><div class="card-h"><h2>블로그</h2><span class="pill-tag">예시</span></div><div class="big">${sp}<small>건 진행 · 지연</small></div><div class="sub">이번 달 수익 ${m ? won(m.amount) : "아직 입력 없음"}</div></section>
+      const emptyMsg = st.empty ? `${part.label} 루틴을 아직 만들지 않았어요` : st.next ? `다음: ${esc(st.next.time)} ${esc(st.next.title)}` : "모두 완료";
+      const ic = name => `<span class="widget-ic">${icon(name, 16)}</span>`;
+      const extra = (window.DASH_MODULES || []).filter(m => m.homeHtml).map(m => m.homeHtml(featureApi())).join("");
+      return extra + `<div class="grid home-sum">
+        <section class="card"><div class="card-h"><h2>${ic("routine")}오늘 루틴</h2><span class="pill-tag">${part.label}${st.total ? ` · ${st.done}/${st.total}` : ""}</span></div><div class="big">${st.empty ? "—" : st.pct}${st.empty ? "" : "<small>%</small>"}</div>${st.empty ? "" : `<div class="bar"><i style="width:${st.pct}%"></i></div>`}<div class="sub">${emptyMsg}</div></section>
+        <section class="card"><div class="card-h"><h2>${ic("wedding")}결혼식</h2><span class="pill-tag">${(S.wedding.date || "").replace(/-/g, ".")}</span></div><div class="big">${dday(S.wedding.date)}</div><div class="sub">${esc(S.wedding.venue || "")}</div></section>
+        <section class="card"><div class="card-h"><h2>${ic("move")}입주</h2><span class="pill-tag">${(S.moveIn.date || "").slice(0, 7).replace("-", ".")}경</span></div><div class="big">${dday(S.moveIn.date)}</div><div class="sub">대략 기준일 ${(S.moveIn.date || "").replace(/-/g, ".")}</div></section>
+        <section class="card"><div class="card-h"><h2>${ic("blog")}블로그</h2><span class="pill-tag">예시</span></div><div class="big">${sp}<small>건 진행 · 지연</small></div><div class="sub">이번 달 수익 ${m ? won(m.amount) : "아직 입력 없음"}</div></section>
       </div>
       <div class="home-today">${routinePane(part.kind, `오늘의 ${part.label} 루틴`, { full: false })}</div>`;
     },
     routine: () => routineBoard(true),
     blog: () => `<div class="stack">${blogToolsCard()}${campaignSection()}${blogRevenueCard()}${sponsorCard()}</div>`,
-    wedding: () => `<div class="stack">${weddingCountCard()}${todoCard("weddingTodo", "결혼 준비 체크리스트", "wedding", "weddingTodo", false)}</div>`,
-    move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${moveChecklistCard()}</div>`,
+    wedding: () => `<div class="stack">${weddingCountCard()}${payCard("weddingPay", "결혼 준비 분담")}${todoCard("weddingTodo", "결혼 준비 체크리스트", "wedding", "weddingTodo", false)}</div>`,
+    move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${payCard("movePay", "입주 분담")}${moveChecklistCard()}</div>`,
     market: () => marketView()
   };
+  (window.DASH_MODULES || []).forEach(mod => {
+    if (!mod.id || typeof mod.render !== "function" || mod.nav === false) return;
+    views[mod.id] = () => mod.render(featureApi());
+  });
 
   // ---- render & events
-  let view = (location.hash || "#home").slice(1);
+  let hashView = (location.hash || "#home").replace(/^#/, "").split("?")[0].split("&")[0];
+  let view = hashView || "home";
   if (!views[view]) view = "home";
+  let pendingToast = null;
+  if (window.DASH_CARDS && DASH_CARDS.consumeLink) {
+    const linked = DASH_CARDS.consumeLink(S);
+    if (linked && linked.view && views[linked.view]) view = linked.view;
+    if (linked && (linked.message || (linked.undoIds && linked.undoIds.length))) save();
+    if (linked && linked.message) pendingToast = linked;
+  }
   function render() {
     header();
     renderNav();
@@ -715,8 +1073,14 @@
     if (pin) { e.preventDefault(); togglePin(pin.dataset.id); return; }
     if (navIgnoreClick) { navIgnoreClick = false; e.preventDefault(); return; }
     const b = e.target.closest(".nav-item, .nav-go"); if (!b) return;
-    const id = b.dataset.view; if (!id || !views[id]) return;
-    view = id; location.hash = view; render(); window.scrollTo(0, 0);
+    const id = b.dataset.view;
+    if (id === "menu") { setSheet(true); return; }
+    if (!id || !views[id]) return;
+    view = id; location.hash = view; hideToast(); render();
+    const mobileNav = window.matchMedia("(max-width:760px)").matches;
+    const shell = document.getElementById("shell");
+    if (mobileNav) window.scrollTo(0, 0);
+    else if (shell) shell.scrollTo(0, 0);
   });
 
   // ---- nav drag (pointer events: mouse + touch)
@@ -746,6 +1110,7 @@
       try { drag.el.setPointerCapture(drag.pointerId); } catch (err) {}
     };
     box.addEventListener("pointerdown", e => {
+      if (e.target.closest(".nav-group") || window.matchMedia("(max-width:760px)").matches) return;
       if (e.button != null && e.button !== 0) return;
       if (e.target.closest(".nav-pin")) return;
       const item = e.target.closest(".nav-item");
@@ -790,7 +1155,9 @@
   const root = document.getElementById("view");
   root.addEventListener("toggle", e => {
     const d = e.target;
-    if (!d || !d.classList || !d.classList.contains("rev-fold")) return;
+    if (!d || !d.classList) return;
+    if (d.classList.contains("pay-done")) { payDoneOpen[d.dataset.list] = !!d.open; return; }
+    if (!d.classList.contains("rev-fold")) return;
     revenueOpen = !!d.open;
   }, true);
   root.addEventListener("change", e => {
@@ -808,6 +1175,14 @@
     else if (a === "tdue") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.due = t.value.trim(); }
     else if (a === "ttip") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.tip = t.value.trim(); }
     else if (a === "bname") { const v = t.value.trim(); if (v) S.blogName = v; }
+    else if (a === "paychk") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.done = t.checked; }
+    else if (a === "paytitle") { const v = t.value.trim().slice(0, 80), item = find(S[t.dataset.list], t.dataset.id); if (item && v) item.title = v; }
+    else if (a === "fx") {
+      const res = runFeature("change", t);
+      if (!res) return;
+      save(); render();
+      return;
+    }
     else if (a === "calmemoedit") {
       const ymd = t.dataset.ymd, v = t.value.trim().slice(0, 80);
       const items = memoItems(ymd);
@@ -821,11 +1196,21 @@
   });
   root.addEventListener("input", e => {
     const t = e.target, a = t.dataset.act;
-    if (a !== "mpct") return;
-    const key = t.dataset.key, pct = clampPct(t.value);
-    S[key] = pct;
+    if (a === "mpct") {
+      const key = t.dataset.key, pct = clampPct(t.value);
+      S[key] = pct;
+      save();
+      syncPctUI(key, pct);
+      return;
+    }
+    if (a !== "payamt") return;
+    const list = t.dataset.list;
+    if (list !== "weddingPay" && list !== "movePay") return;
+    const item = find(S[list], t.dataset.id);
+    if (!item) return;
+    item[t.dataset.field === "partner" ? "partner" : "mine"] = Math.max(0, Math.round(Number(t.value) || 0));
     save();
-    syncPctUI(key, pct);
+    syncPayTotals(list);
   });
   root.addEventListener("click", e => {
     const t = e.target.closest("[data-act]"); if (!t) return;
@@ -855,12 +1240,28 @@
     else if (a === "sdel") S.sponsors = S.sponsors.filter(x => x.id !== id);
     else if (a === "tdel") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id);
     else if (a === "sstat") { const s = find(S.sponsors, id); s.status = STAT[(STAT.indexOf(s.status) + 1) % STAT.length]; }
+    else if (a === "campfilter") campaignFilter = t.dataset.filter || "all";
+    else if (a === "paydel") { if (t.dataset.list === "weddingPay" || t.dataset.list === "movePay") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id); }
+    else if (a === "ics") { downloadIcs(); return; }
+    else if (a === "fx") {
+      const tag = t.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      const res = runFeature("click", t);
+      if (res === "silent") { save(); return; }
+      if (res) { save(); render(); }
+      return;
+    }
     else return;
     save(); render();
   });
   root.addEventListener("submit", e => {
     e.preventDefault();
     const f = e.target, n = f.dataset.form, v = Object.fromEntries(new FormData(f));
+    if (n === "fx") {
+      runFeature("submit", f, v);
+      save(); render();
+      return;
+    }
     if (n === "routine") {
       const key = f.dataset.kind === "weekend" ? "routineWeekend" : "routineWeekday";
       const title = (v.title || "").trim(); if (!title || !v.time) return;
@@ -878,6 +1279,12 @@
         setMemoItems(ymd, memoItems(ymd).concat({ id: uid(), text: title }));
         calSelected = ymd;
       }
+    }
+    else if (n === "pay") {
+      const list = f.dataset.list;
+      const title = (v.title || "").trim().slice(0, 80);
+      if ((list !== "weddingPay" && list !== "movePay") || !title) return;
+      S[list].push({ id: uid(), title, mine: Math.max(0, Math.round(Number(v.mine) || 0)), partner: Math.max(0, Math.round(Number(v.partner) || 0)), done: false });
     }
     else if (n === "routineBulk") {
       const res = applyBulkRoutine(v.text || "", v.mode || "replace");
@@ -967,6 +1374,78 @@
       window.location.href = dowooPromptUrl(cleaned);
     });
   }
+
+  (function bindChromeScroll() {
+    const top = document.querySelector(".top");
+    const shell = document.getElementById("shell");
+    if (!top || !shell) return;
+    const onScroll = () => {
+      const mobile = window.matchMedia("(max-width:760px)").matches;
+      const y = mobile ? window.scrollY : shell.scrollTop;
+      const head = document.querySelector(".page-head");
+      const threshold = head ? Math.max(36, head.offsetTop + head.offsetHeight - top.offsetHeight) : 52;
+      top.classList.toggle("scrolled", y > threshold);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    shell.addEventListener("scroll", onScroll, { passive: true });
+  })();
+
+  const themeBtn = document.getElementById("theme-toggle");
+  if (themeBtn) themeBtn.addEventListener("click", () => {
+    S.theme = S.theme === "dark" ? "light" : "dark";
+    save();
+    applyTheme();
+  });
+  const sheetBack = document.getElementById("sheet-back");
+  if (sheetBack) {
+    sheetBack.addEventListener("click", e => {
+      if (e.target === sheetBack || e.target.closest("#sheet-close")) { setSheet(false); return; }
+      const b = e.target.closest("[data-view]");
+      if (!b || !views[b.dataset.view]) return;
+      view = b.dataset.view;
+      location.hash = view;
+      setSheet(false);
+      hideToast();
+      render();
+      window.scrollTo(0, 0);
+      const shell = document.getElementById("shell");
+      if (shell) shell.scrollTo(0, 0);
+    });
+  }
+  document.addEventListener("keydown", e => {
+    const back = document.getElementById("sheet-back");
+    if (e.key === "Escape" && back && !back.hidden) setSheet(false);
+  });
+  window.addEventListener("resize", () => renderNav());
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+
+  let toastTimer = 0;
+  function hideToast() {
+    const box = document.getElementById("app-toast");
+    if (box) box.hidden = true;
+    clearTimeout(toastTimer);
+  }
+  function showToast(message, undoIds) {
+    const box = document.getElementById("app-toast");
+    const text = document.getElementById("app-toast-text");
+    const undo = document.getElementById("app-toast-undo");
+    if (!box || !text) return;
+    text.textContent = message || "";
+    if (undo) undo.hidden = !(undoIds && undoIds.length);
+    box.hidden = !message;
+    clearTimeout(toastTimer);
+    if (message) toastTimer = setTimeout(hideToast, 4200);
+  }
+  const toastUndo = document.getElementById("app-toast-undo");
+  if (toastUndo) toastUndo.addEventListener("click", () => {
+    if (window.DASH_CARDS && DASH_CARDS.undoLast(S)) {
+      save();
+      render();
+      showToast("기록을 되돌렸어요.", []);
+    }
+  });
+  if (pendingToast) showToast(pendingToast.message, pendingToast.undoIds);
 
   render();
   setInterval(() => {

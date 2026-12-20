@@ -142,6 +142,7 @@
     calMemos: {},
     weddingPay: [],
     movePay: [],
+    campaignLocal: { overrides: {}, added: [], deleted: [] },
     theme: "light"
   };
     (window.DASH_MODULES || []).forEach(mod => { if (mod.defaults) Object.assign(base, mod.defaults()); });
@@ -178,6 +179,68 @@
     if (items && items.length) S.calMemos[ymd] = items;
     else delete S.calMemos[ymd];
   }
+  const CAMPAIGN_FIELDS = ["site", "campaign", "status", "announceDate", "reviewDeadline", "offer", "memo"];
+  const CAMPAIGN_STATUSES = ["신청완료", "선정", "미선정", "리뷰 작성 중", "등록 완료"];
+  function campaignDateValue(v) {
+    if (v == null) return "";
+    const s = String(v).trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
+  }
+  function campaignText(v, max) {
+    return String(v == null ? "" : v).trim().slice(0, max || 200);
+  }
+  function campaignLocalBlank() {
+    return { overrides: {}, added: [], deleted: [] };
+  }
+  function normalizeCampaignFields(src, partial) {
+    const out = {};
+    if (!src || typeof src !== "object") return out;
+    CAMPAIGN_FIELDS.forEach(field => {
+      if (partial && !Object.prototype.hasOwnProperty.call(src, field)) return;
+      if (field === "announceDate" || field === "reviewDeadline") out[field] = campaignDateValue(src[field]);
+      else if (field === "status") {
+        const status = campaignText(src[field], 20);
+        out[field] = status || "신청완료";
+      } else if (field === "memo") out[field] = campaignText(src[field], 400);
+      else if (field === "offer") out[field] = campaignText(src[field], 160);
+      else out[field] = campaignText(src[field], 120);
+    });
+    return out;
+  }
+  function normalizeCampaignLocal(src) {
+    const out = campaignLocalBlank();
+    if (!src || typeof src !== "object" || Array.isArray(src)) return out;
+    if (src.overrides && typeof src.overrides === "object" && !Array.isArray(src.overrides)) {
+      Object.keys(src.overrides).forEach(key => {
+        const id = String(key || "").trim();
+        if (!id) return;
+        const fields = normalizeCampaignFields(src.overrides[key], true);
+        if (Object.keys(fields).length) out.overrides[id] = fields;
+      });
+    }
+    if (Array.isArray(src.added)) {
+      const seen = new Set();
+      src.added.forEach(item => {
+        if (!item || typeof item !== "object") return;
+        const fields = normalizeCampaignFields(item, false);
+        if (!fields.campaign) return;
+        let id = String(item.id || "").trim();
+        if (!id || seen.has(id)) id = "a" + uid();
+        seen.add(id);
+        out.added.push(Object.assign({ id }, fields));
+      });
+    }
+    if (Array.isArray(src.deleted)) {
+      const seen = new Set();
+      src.deleted.forEach(key => {
+        const id = String(key || "").trim();
+        if (!id || seen.has(id)) return;
+        seen.add(id);
+        out.deleted.push(id);
+      });
+    }
+    return out;
+  }
   function migrate(state, raw) {
     const fromOld = raw && !raw.routineSplit && !Array.isArray(raw.routineWeekday) && !Array.isArray(raw.routineWeekend);
     if (fromOld && Array.isArray(raw.routine)) {
@@ -199,6 +262,7 @@
     state.calMemos = normalizeCalMemos(state.calMemos);
     state.weddingPay = normalizePays(state.weddingPay);
     state.movePay = normalizePays(state.movePay);
+    state.campaignLocal = normalizeCampaignLocal(state.campaignLocal);
     state.theme = state.theme === "dark" ? "dark" : "light";
     (window.DASH_MODULES || []).forEach(mod => { if (mod.normalize) mod.normalize(state); });
     syncNav(state);
@@ -520,11 +584,12 @@
       ${on ? `<form class="row-add" data-form="sponsor"><input class="inp grow" name="name" placeholder="협찬/체험단 이름" required><input class="inp" type="date" name="due"><button class="btn">추가</button></form>` : ""}</section>`;
   }
 
-  // ---- blog campaigns (data/campaigns.json)
+  // ---- blog campaigns (data/campaigns.json + local edits)
   // campaigns[]: site, campaign, status, announceDate, reviewDeadline, offer, memo
   // status: 신청완료 | 선정 | 미선정 | 리뷰 작성 중 | 등록 완료
   // announceDate, reviewDeadline: YYYY-MM-DD, or "" / null when unknown
   let campaignCache = null, campaignError = null, campaignLoading = false, campaignFilter = "all";
+  let campaignModal = "", campaignEditKey = "";
   const CAMPAIGN_CLOSED = new Set(["등록 완료", "미선정"]);
   const CAMPAIGN_BADGE = {
     "신청완료": "apply",
@@ -533,11 +598,7 @@
     "리뷰 작성 중": "write",
     "등록 완료": "done"
   };
-  const normDate = v => {
-    if (v == null) return "";
-    const s = String(v).trim();
-    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
-  };
+  const normDate = v => campaignDateValue(v);
   const showText = v => {
     if (v == null) return "—";
     const s = String(v).trim();
@@ -548,6 +609,132 @@
     const s = String(v).trim();
     return esc(normDate(s) ? s.replace(/-/g, ".") : s);
   };
+  function campaignStore() {
+    if (!S.campaignLocal) S.campaignLocal = campaignLocalBlank();
+    return S.campaignLocal;
+  }
+  const campAttr = key => esc(encodeURIComponent(String(key || "")));
+  const campId = raw => {
+    try { return decodeURIComponent(String(raw || "")); } catch (e) { return String(raw || ""); }
+  };
+  function campaignBaseKey(c) {
+    const id = c && c.id != null ? String(c.id).trim() : "";
+    if (id) return "id:" + id;
+    const site = String((c && c.site) || "").trim().replace(/\s+/g, " ");
+    const name = String((c && c.campaign) || "").trim().replace(/\s+/g, " ");
+    return "b:" + site + "\n" + name;
+  }
+  function campaignMatchKey(c) {
+    const site = String((c && c.site) || "").trim().replace(/\s+/g, " ");
+    const name = String((c && c.campaign) || "").trim().replace(/\s+/g, " ");
+    return site + "\n" + name;
+  }
+  function campaignFieldsOf(c) {
+    return normalizeCampaignFields(c || {}, false);
+  }
+  function keyedBaseCampaigns(list) {
+    const counts = {};
+    return (list || []).map(raw => {
+      const base = campaignFieldsOf(raw);
+      let key = campaignBaseKey(raw);
+      counts[key] = (counts[key] || 0) + 1;
+      if (counts[key] > 1) key = key + "#" + counts[key];
+      return { key, match: campaignMatchKey(base), base, raw };
+    });
+  }
+  function mergedCampaigns() {
+    const store = campaignStore();
+    const deleted = new Set(store.deleted || []);
+    const overrides = store.overrides || {};
+    const seenKeys = new Set();
+    const seenMatch = new Set();
+    const out = [];
+    keyedBaseCampaigns(campaignCache && campaignCache.campaigns).forEach(row => {
+      if (deleted.has(row.key) || seenKeys.has(row.key)) return;
+      seenKeys.add(row.key);
+      seenMatch.add(row.match);
+      const ov = overrides[row.key] || {};
+      const merged = Object.assign({}, row.base, ov);
+      if (!merged.campaign) merged.campaign = row.base.campaign;
+      out.push(Object.assign(merged, { _key: row.key, _source: "base", _base: row.base }));
+    });
+    (store.added || []).forEach(item => {
+      if (!item || deleted.has(item.id) || seenKeys.has(item.id)) return;
+      const match = campaignMatchKey(item);
+      if (seenMatch.has(match)) return;
+      seenKeys.add(item.id);
+      seenMatch.add(match);
+      out.push(Object.assign(campaignFieldsOf(item), { id: item.id, _key: item.id, _source: "local" }));
+    });
+    return out;
+  }
+  function findMergedCampaign(key) {
+    return mergedCampaigns().find(c => c._key === key) || null;
+  }
+  function writeCampaignOverride(key, next) {
+    const store = campaignStore();
+    const row = keyedBaseCampaigns(campaignCache && campaignCache.campaigns).find(item => item.key === key);
+    if (!row) return;
+    const fields = {};
+    CAMPAIGN_FIELDS.forEach(field => {
+      const value = field === "announceDate" || field === "reviewDeadline" ? campaignDateValue(next[field]) : String(next[field] == null ? "" : next[field]).trim();
+      const base = field === "announceDate" || field === "reviewDeadline" ? campaignDateValue(row.base[field]) : String(row.base[field] == null ? "" : row.base[field]).trim();
+      if (value !== base) fields[field] = field === "status" ? (value || row.base.status || "신청완료") : value;
+    });
+    if (Object.keys(fields).length) store.overrides[key] = fields;
+    else delete store.overrides[key];
+  }
+  function setCampaignStatus(key, status) {
+    const next = String(status || "").trim();
+    if (!next) return false;
+    const item = findMergedCampaign(key);
+    if (!item) return false;
+    if (item._source === "local") {
+      const added = campaignStore().added.find(x => x.id === key);
+      if (!added) return false;
+      added.status = next;
+      return true;
+    }
+    writeCampaignOverride(key, Object.assign({}, item, { status: next }));
+    return true;
+  }
+  function saveCampaignItem(key, values) {
+    const fields = normalizeCampaignFields(values, false);
+    if (!fields.campaign) return false;
+    if (!fields.site) fields.site = "직접 제안";
+    if (!fields.status) fields.status = "신청완료";
+    if (!key) {
+      campaignStore().added.push(Object.assign({ id: "a" + uid() }, fields));
+      return true;
+    }
+    const item = findMergedCampaign(key);
+    if (!item) return false;
+    if (item._source === "local") {
+      const added = campaignStore().added.find(x => x.id === key);
+      if (!added) return false;
+      Object.assign(added, fields);
+      return true;
+    }
+    writeCampaignOverride(key, fields);
+    return true;
+  }
+  function deleteCampaignItem(key) {
+    const store = campaignStore();
+    const item = findMergedCampaign(key);
+    if (!item) return false;
+    if (item._source === "local") {
+      store.added = store.added.filter(x => x.id !== key);
+      store.deleted = store.deleted.filter(x => x !== key);
+    } else if (store.deleted.indexOf(key) < 0) {
+      store.deleted.push(key);
+    }
+    delete store.overrides[key];
+    return true;
+  }
+  function closeCampaignModal() {
+    campaignModal = "";
+    campaignEditKey = "";
+  }
   function campaignUrgency(c) {
     const status = String((c && c.status) || "").trim();
     const deadline = normDate(c && c.reviewDeadline);
@@ -593,6 +780,48 @@
       `<button type="button" class="segment-btn${campaignFilter === id ? " on" : ""}" role="tab" aria-selected="${campaignFilter === id}" data-act="campfilter" data-filter="${id}">${label}</button>`
     ).join("")}</div>`;
   }
+  function campaignStatusSelect(c) {
+    const status = String((c && c.status) || "").trim();
+    const badgeCls = CAMPAIGN_BADGE[status] || "";
+    const options = CAMPAIGN_STATUSES.slice();
+    if (status && options.indexOf(status) < 0) options.unshift(status);
+    return `<select class="badge camp-status ${badgeCls}" data-act="campstat" data-id="${campAttr(c._key)}" aria-label="${esc(c.campaign || "체험단")} 상태">${options.map(label =>
+      `<option value="${esc(label)}"${label === status ? " selected" : ""}>${esc(label)}</option>`
+    ).join("")}</select>`;
+  }
+  function campaignActions(c) {
+    return `<div class="camp-acts">
+      <button type="button" class="btn ghost sm" data-act="campedit" data-id="${campAttr(c._key)}">편집</button>
+      <button type="button" class="btn ghost sm camp-del" data-act="campdel" data-id="${campAttr(c._key)}">삭제</button>
+    </div>`;
+  }
+  function campaignFormModal() {
+    if (!campaignModal) return "";
+    const editing = campaignModal === "edit" ? findMergedCampaign(campaignEditKey) : null;
+    if (campaignModal === "edit" && !editing) return "";
+    const draft = editing || { site: "", campaign: "", status: "신청완료", announceDate: "", reviewDeadline: "", offer: "", memo: "" };
+    const status = String(draft.status || "신청완료").trim() || "신청완료";
+    const options = CAMPAIGN_STATUSES.slice();
+    if (status && options.indexOf(status) < 0) options.unshift(status);
+    return `<div class="modal-back camp-back" data-act="campclose">
+      <form class="card modal camp-modal" data-form="campaign" data-id="${editing ? campAttr(editing._key) : ""}">
+        <div class="card-h"><h2>${editing ? "체험단 편집" : "체험단 추가"}</h2><button type="button" class="btn ghost sm" data-act="campclose">닫기</button></div>
+        <div class="camp-form">
+          <label>사이트<input class="inp" name="site" maxlength="120" value="${esc(draft.site || "")}" placeholder="예: 리뷰노트"></label>
+          <label>캠페인명<input class="inp" name="campaign" maxlength="120" required value="${esc(draft.campaign || "")}" placeholder="캠페인 이름"></label>
+          <label>상태<select class="inp" name="status">${options.map(label => `<option value="${esc(label)}"${label === status ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
+          <label>발표일<input class="inp" type="date" name="announceDate" value="${esc(normDate(draft.announceDate))}"></label>
+          <label>리뷰 마감일<input class="inp" type="date" name="reviewDeadline" value="${esc(normDate(draft.reviewDeadline))}"></label>
+          <label>제공 내역<input class="inp" name="offer" maxlength="160" value="${esc(draft.offer || "")}" placeholder="제공 내역"></label>
+          <label class="camp-form-memo">메모<textarea class="inp camp-memo-inp" name="memo" maxlength="400" rows="3" placeholder="메모">${esc(draft.memo || "")}</textarea></label>
+        </div>
+        <div class="camp-form-actions">
+          <button class="btn" type="submit">저장</button>
+          ${editing ? `<button type="button" class="btn ghost camp-del" data-act="campdel" data-id="${campAttr(editing._key)}">삭제</button>` : ""}
+        </div>
+      </form>
+    </div>`;
+  }
   function loadCampaigns() {
     if (campaignLoading) return;
     campaignLoading = true;
@@ -604,43 +833,40 @@
         campaignError = null;
       })
       .catch(() => { campaignError = true; campaignCache = null; })
-      .finally(() => { campaignLoading = false; if (view === "blog") render(); });
+      .finally(() => { campaignLoading = false; if (view === "blog" && !campaignModal) render(); });
   }
   function campaignSection() {
     if (!campaignCache && !campaignError && !campaignLoading) loadCampaigns();
-    if (campaignError) {
-      return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2></div>
-        <p class="camp-error" role="alert">체험단 목록을 불러오지 못했어요. 저장소의 <code>data/campaigns.json</code>이 올바른 JSON인지 확인해 주세요.</p></section>`;
-    }
-    if (!campaignCache) {
+    const addBtn = `<button type="button" class="btn sm" data-act="campadd">+ 체험단 추가</button>`;
+    if (!campaignCache && !campaignError) {
       return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2></div>
         <p class="sub">체험단 목록을 불러오는 중이에요.</p></section>`;
     }
-    const list = sortCampaigns(campaignCache.campaigns);
+    const list = sortCampaigns(mergedCampaigns());
     const shown = list.filter(campaignMatches);
     const soonN = list.filter(c => campaignUrgency(c) === "soon").length;
     const lateN = list.filter(c => campaignUrgency(c) === "overdue").length;
     const active = list.filter(c => !CAMPAIGN_CLOSED.has(String(c.status || "").trim())).length;
     const pill = (soonN || lateN) ? `확인할 마감 ${soonN + lateN}건` : `진행 ${active}건`;
-    const hint = `<p class="sub camp-hint">마감 3일 이내는 주황, 지난 마감은 빨강으로 표시해요. 날짜는 한국 시간 기준이고, 목록은 <code>data/campaigns.json</code>만 수정하면 바뀌어요.</p>`;
+    const hint = `<p class="sub camp-hint">상태 뱃지를 누르면 바로 바꿀 수 있어요. 편집·추가로 목록을 고칠 수 있고, 내용은 이 브라우저와 공유 동기화에 저장돼요. 마감 3일 이내는 주황, 지난 마감은 빨강으로 표시해요.</p>`;
+    const error = campaignError ? `<p class="camp-error" role="alert">체험단 목록을 불러오지 못했어요. 저장소의 <code>data/campaigns.json</code>이 올바른 JSON인지 확인해 주세요.</p>` : "";
+    const head = `<div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${list.length ? esc(pill) : "0건"}</span>${icsBtn()}${addBtn}</div></div>`;
     if (!list.length) {
-      return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">0건</span>${icsBtn()}</div></div>
-        ${hint}<div class="info">아직 등록된 체험단이 없어요. <code>data/campaigns.json</code>에 항목을 추가하면 여기에 보여요.</div></section>`;
+      return `<section class="card" id="blog-campaigns">${head}${error}${hint}
+        <div class="info">아직 등록된 체험단이 없어요. + 체험단 추가로 넣거나, <code>data/campaigns.json</code>이 갱신되면 여기에 보여요.</div>${campaignFormModal()}</section>`;
     }
     const plain = html => String(html).replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
     const metaRow = (label, value, always) => (always || (plain(value) && plain(value) !== "—")) ? `<div><dt>${label}</dt><dd>${value}</dd></div>` : "";
     const rows = shown.map(c => {
-      const status = String(c.status || "").trim();
-      const badgeCls = CAMPAIGN_BADGE[status] || "";
       const urg = campaignUrgency(c);
-      const badge = `<span class="badge static ${badgeCls}">${status ? esc(status) : "—"}</span>`;
+      const badge = campaignStatusSelect(c);
       const deadline = `${showDate(c.reviewDeadline)}${urgencyFlag(c)}`;
-      return { urg, badge, deadline, site: showText(c.site), name: showText(c.campaign), announce: showDate(c.announceDate), offer: showText(c.offer), memo: showText(c.memo) };
+      return { c, urg, badge, deadline, site: showText(c.site), name: showText(c.campaign), announce: showDate(c.announceDate), offer: showText(c.offer), memo: showText(c.memo), acts: campaignActions(c) };
     });
     const table = `<div class="tbl-wrap camp-table-wrap"><table class="camp-table"><thead><tr>
-      <th>사이트</th><th>캠페인명</th><th>상태</th><th>발표일</th><th>리뷰 마감일</th><th>제공 내역</th><th>메모</th>
+      <th>사이트</th><th>캠페인명</th><th>상태</th><th>발표일</th><th>리뷰 마감일</th><th>제공 내역</th><th>메모</th><th></th>
     </tr></thead><tbody>${rows.map(r => `<tr${r.urg ? ` class="camp-${r.urg}"` : ""}>
-      <td>${r.site}</td><td>${r.name}</td><td>${r.badge}</td><td>${r.announce}</td><td>${r.deadline}</td><td>${r.offer}</td><td>${r.memo}</td>
+      <td>${r.site}</td><td>${r.name}</td><td>${r.badge}</td><td>${r.announce}</td><td>${r.deadline}</td><td>${r.offer}</td><td>${r.memo}</td><td>${r.acts}</td>
     </tr>`).join("")}</tbody></table></div>`;
     const cards = `<div class="camp-cards">${rows.map(r => {
       const memoPlain = plain(r.memo);
@@ -649,12 +875,11 @@
         <div class="camp-card-h"><p class="camp-site">${r.site}</p>${r.badge}</div>
         <h3 class="camp-name">${r.name}</h3>
         <dl class="camp-meta">${metaRow("발표일", r.announce, true)}${metaRow("리뷰 마감", r.deadline, true)}${metaRow("제공 내역", r.offer, false)}</dl>
-        ${memo}
+        ${memo}${r.acts}
       </article>`;
     }).join("")}</div>`;
     const body = shown.length ? `${table}${cards}` : `<div class="info">이 조건에 해당하는 체험단이 없어요.</div>`;
-    return `<section class="card" id="blog-campaigns"><div class="card-h"><h2>블로그 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${esc(pill)}</span>${icsBtn()}</div></div>
-      ${campaignFilterBar()}${hint}${body}</section>`;
+    return `<section class="card" id="blog-campaigns">${head}${error}${campaignFilterBar()}${hint}${body}${campaignFormModal()}</section>`;
   }
 
   // ---- todo lists (wedding / move)
@@ -882,12 +1107,16 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   }
   function downloadIcs() {
-    const emit = list => saveIcsFile(buildIcs(list));
-    if (campaignCache && Array.isArray(campaignCache.campaigns)) { emit(campaignCache.campaigns); return; }
+    const emit = () => saveIcsFile(buildIcs(mergedCampaigns()));
+    if (campaignCache || campaignError) { emit(); return; }
     fetch("data/campaigns.json", { cache: "no-store" })
       .then(r => r.ok ? r.json() : { campaigns: [] })
-      .then(data => emit(data && Array.isArray(data.campaigns) ? data.campaigns : []))
-      .catch(() => emit([]));
+      .then(data => {
+        campaignCache = data && Array.isArray(data.campaigns) ? data : { campaigns: [] };
+        campaignError = null;
+        emit();
+      })
+      .catch(() => { campaignError = true; emit(); });
   }
   function weddingCountCard() {
     const w = S.wedding, n = daysLeft(w.date), on = isEdit("weddingMeta");
@@ -1186,6 +1415,9 @@
       save(); render();
       return;
     }
+    else if (a === "campstat") {
+      if (!setCampaignStatus(campId(t.dataset.id), t.value)) return;
+    }
     else if (a === "calmemoedit") {
       const ymd = t.dataset.ymd, v = t.value.trim().slice(0, 80);
       const items = memoItems(ymd);
@@ -1244,6 +1476,17 @@
     else if (a === "tdel") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id);
     else if (a === "sstat") { const s = find(S.sponsors, id); s.status = STAT[(STAT.indexOf(s.status) + 1) % STAT.length]; }
     else if (a === "campfilter") campaignFilter = t.dataset.filter || "all";
+    else if (a === "campadd") { campaignModal = "add"; campaignEditKey = ""; }
+    else if (a === "campedit") { campaignModal = "edit"; campaignEditKey = campId(id); }
+    else if (a === "campclose") {
+      if (t.classList.contains("camp-back") && e.target !== t) return;
+      closeCampaignModal();
+    }
+    else if (a === "campdel") {
+      if (!confirm("이 체험단을 삭제할까요?")) return;
+      if (!deleteCampaignItem(campId(id))) return;
+      closeCampaignModal();
+    }
     else if (a === "paydel") { if (t.dataset.list === "weddingPay" || t.dataset.list === "movePay") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id); }
     else if (a === "ics") { downloadIcs(); return; }
     else if (a === "fx") {
@@ -1289,6 +1532,10 @@
       if ((list !== "weddingPay" && list !== "movePay") || !title) return;
       S[list].push({ id: uid(), title, mine: Math.max(0, Math.round(Number(v.mine) || 0)), partner: Math.max(0, Math.round(Number(v.partner) || 0)), done: false });
     }
+    else if (n === "campaign") {
+      if (!saveCampaignItem(campId(f.dataset.id || ""), v)) return;
+      closeCampaignModal();
+    }
     else if (n === "routineBulk") {
       const res = applyBulkRoutine(v.text || "", v.mode || "replace");
       bulkDraft = v.text || "";
@@ -1333,6 +1580,7 @@
     if (confirm("이 브라우저에 저장된 모든 내용을 지우고 처음 상태로 되돌릴까요? 하루 루틴은 빈 목록으로 돌아가요.")) {
       localStorage.removeItem(KEY);
       S = DEFAULT();
+      closeCampaignModal();
       editAll = false;
       Object.keys(editSec).forEach(k => { delete editSec[k]; });
       save();
@@ -1419,6 +1667,7 @@
   document.addEventListener("keydown", e => {
     const back = document.getElementById("sheet-back");
     if (e.key === "Escape" && back && !back.hidden) setSheet(false);
+    if (e.key === "Escape" && campaignModal) { closeCampaignModal(); render(); }
   });
   window.addEventListener("resize", () => renderNav());
 
@@ -1470,6 +1719,7 @@
     const el = document.activeElement;
     const tag = el && el.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    if (campaignModal) return;
     render();
   }, 60000);
 })();

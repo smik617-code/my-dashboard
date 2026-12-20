@@ -855,7 +855,7 @@ tr:last-child td { border-bottom: 0; }
 }
 .camp-flag.soon { background: var(--orange-bg); color: var(--orange); }
 .camp-flag.overdue { background: var(--red-bg); color: var(--red); }
-.camp-table { min-width: 760px; }
+.camp-table { min-width: 860px; }
 .camp-table td:nth-child(2) { font-weight: 600; color: var(--ink); }
 .camp-table td:nth-child(4),
 .camp-table td:nth-child(5) { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -905,6 +905,32 @@ tr:last-child td { border-bottom: 0; }
   overflow-wrap: break-word;
 }
 .camp-memo { margin: 10px 0 0; font-size: 13px; color: var(--secondary); line-height: 1.5; }
+.camp-status {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  max-width: 100%;
+  padding-right: 22px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 12px) calc(50% - 1px), calc(100% - 8px) calc(50% - 1px);
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+}
+.camp-status.apply { background-color: var(--accent-soft); }
+.camp-status.pick, .camp-status.done { background-color: var(--mint-bg); }
+.camp-status.write { background-color: var(--orange-bg); }
+.camp-status.muted { background-color: var(--fill); }
+.camp-acts { display: flex; flex-wrap: nowrap; gap: 6px; justify-content: flex-end; }
+.camp-card .camp-acts { margin-top: 12px; }
+.camp-del { color: var(--red); }
+.camp-table td:last-child { white-space: nowrap; width: 1%; }
+.camp-form { display: grid; gap: 10px; min-width: 0; }
+.camp-form label { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--secondary); }
+.camp-form .inp, .camp-memo-inp { width: 100%; }
+.camp-memo-inp { min-height: 84px; resize: vertical; padding-top: 10px; }
+.camp-form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.camp-modal { width: min(440px, 100%); }
+.camp-back { z-index: 82; }
 .camp-when { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 8px 0 0; font-size: 14px; }
 .camp-when span { color: var(--muted); font-weight: 600; flex: none; }
 .camp-when b { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1118,6 +1144,10 @@ tr:last-child td { border-bottom: 0; }
   .list li.next { margin: 4px 0; padding: 10px; }
   .camp-table-wrap { display: none; }
   .camp-cards { display: grid; gap: 10px; }
+  .camp-card-h { align-items: flex-start; }
+  .camp-status { max-width: 58%; }
+  .camp-card .camp-acts { flex-wrap: wrap; }
+  #blog-campaigns .card-actions { width: 100%; }
   .rev-edit .inp[type="month"], .rev-edit .inp[type="number"] { width: 100%; }
   .cal-week, .cal-grid, .cal-memo { max-width: none; }
   .routine-cal { min-height: 0; }

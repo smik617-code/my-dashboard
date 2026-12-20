@@ -12,7 +12,7 @@
     { id: "subs", label: "구독·고정비", keys: ["subs"] },
     { id: "impulse", label: "충동구매 방지", keys: ["impulses"] },
     { id: "habits", label: "습관·루틴", keys: ["habits", "habitLog", "routineWeekday", "routineWeekend", "routineSplit", "checks", "calMemos"] },
-    { id: "blog", label: "블로그", keys: ["blogName", "revenue", "sponsors"] }
+    { id: "blog", label: "블로그", keys: ["blogName", "revenue", "sponsors", "campaignLocal"] }
   ];
   const ALL_KEYS = [];
   GROUPS.forEach(group => group.keys.forEach(key => { if (ALL_KEYS.indexOf(key) < 0) ALL_KEYS.push(key); }));

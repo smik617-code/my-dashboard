@@ -1,4 +1,4 @@
-const CACHE = "seungmi-dashboard-v5";
+const CACHE = "seungmi-dashboard-v6";
 const SHELL = [
   "./",
   "./index.html",

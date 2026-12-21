@@ -129,7 +129,6 @@
     routineSplit: true,
     checks: {},
     revenue: clone(D.revenue),
-    sponsors: clone(D.sponsors),
     weddingTodo: clone(D.weddingTodo),
     moveTodo: clone(D.moveTodo),
     moveSavePct: 0,
@@ -259,6 +258,7 @@
     if (!state.wedding || !state.wedding.date) state.wedding = clone(D.wedding);
     if (!state.moveIn || !state.moveIn.date) state.moveIn = clone(D.moveIn);
     if (!state.blogName) state.blogName = D.blogName;
+    if (state.sponsors != null && !Array.isArray(state.sponsors)) delete state.sponsors;
     state.calMemos = normalizeCalMemos(state.calMemos);
     state.weddingPay = normalizePays(state.weddingPay);
     state.movePay = normalizePays(state.movePay);
@@ -535,8 +535,6 @@
 
 
   // ---- blog
-  const STAT = ["대기", "진행중", "완료", "지연"];
-  const cls = s => s === "완료" ? "done" : s === "지연" ? "late" : s === "대기" ? "wait" : "";
   const curMonth = () => kst().ymd.slice(0, 7);
   function chart() {
     const rev = S.revenue.slice().sort((a, b) => a.month.localeCompare(b.month)).slice(-8);
@@ -568,20 +566,6 @@
         <summary>월별 내역</summary>
         <div class="rev-body">${rows ? `<ul class="rev-list">${rows}</ul>` : '<p class="sub">아직 수익 기록이 없어요.</p>'}${add}</div>
       </details></section>`;
-  }
-  function sponsorCard() {
-    const on = isEdit("sponsors");
-    const rows = S.sponsors.slice().sort((a, b) => (a.due || "").localeCompare(b.due || ""));
-    return `<section class="card"><div class="card-h"><h2>협찬 · 체험단 현황</h2><div class="card-actions"><span class="pill-tag">${S.sponsors.filter(s => s.status !== "완료").length}건 진행 중</span>${editBtn("sponsors")}</div></div>
-      <div class="tbl-wrap"><table><thead><tr><th>이름</th><th>마감</th><th>상태</th>${on ? "<th></th>" : ""}</tr></thead><tbody>
-      ${rows.map(s => `<tr>
-        <td data-label="이름">${on ? `<input class="inp edit-inline" data-act="sname" data-id="${s.id}" value="${esc(s.name)}">` : esc(s.name)}</td>
-        <td data-label="마감">${on ? `<input class="inp" type="date" data-act="sdue" data-id="${s.id}" value="${esc(s.due || "")}">` : esc(s.due || "")}</td>
-        <td data-label="상태"><button class="badge ${cls(s.status)}" data-act="sstat" data-id="${s.id}" title="눌러서 상태 바꾸기">${esc(s.status)}</button></td>
-        ${on ? `<td data-label=""><button class="x" data-act="sdel" data-id="${s.id}" title="삭제">✕</button></td>` : ""}</tr>`).join("") || '<tr><td colspan="4" class="sub">등록된 협찬이 없어요.</td></tr>'}
-      </tbody></table></div>
-      <div class="sub" style="margin-top:8px">상태 뱃지를 누르면 대기 → 진행중 → 완료 → 지연 순으로 바뀌어요.</div>
-      ${on ? `<form class="row-add" data-form="sponsor"><input class="inp grow" name="name" placeholder="협찬/체험단 이름" required><input class="inp" type="date" name="due"><button class="btn">추가</button></form>` : ""}</section>`;
   }
 
   // ---- blog campaigns (data/campaigns.json + local edits)
@@ -833,7 +817,22 @@
         campaignError = null;
       })
       .catch(() => { campaignError = true; campaignCache = null; })
-      .finally(() => { campaignLoading = false; if (view === "blog" && !campaignModal) render(); });
+      .finally(() => {
+        campaignLoading = false;
+        if (campaignModal) return;
+        if (view === "blog" || view === "home") render();
+      });
+  }
+  function campaignHomeStats() {
+    if (!campaignCache && !campaignError && !campaignLoading) loadCampaigns();
+    if (!campaignCache && !campaignError) return { loading: true, active: 0, due: 0 };
+    const list = mergedCampaigns();
+    const active = list.filter(c => !CAMPAIGN_CLOSED.has(String(c.status || "").trim())).length;
+    const due = list.filter(c => {
+      const urg = campaignUrgency(c);
+      return urg === "soon" || urg === "overdue";
+    }).length;
+    return { loading: false, active, due };
   }
   function campaignSection() {
     if (!campaignCache && !campaignError && !campaignLoading) loadCampaigns();
@@ -1259,21 +1258,23 @@
   const views = {
     home() {
       const part = weekPart(), st = routineStats(part.listKey);
-      const sp = S.sponsors.filter(s => s.status === "진행중" || s.status === "지연").length;
+      const camp = campaignHomeStats();
       const m = S.revenue.find(r => r.month === curMonth());
       const emptyMsg = st.empty ? `${part.label} 루틴을 아직 만들지 않았어요` : st.next ? `다음: ${esc(st.next.time)} ${esc(st.next.title)}` : "모두 완료";
       const ic = name => `<span class="widget-ic">${icon(name, 16)}</span>`;
       const extra = (window.DASH_MODULES || []).filter(m => m.homeHtml).map(m => m.homeHtml(featureApi())).join("");
+      const campPill = camp.loading ? "불러오는 중" : camp.due ? `마감 ${camp.due}건` : `진행 ${camp.active}건`;
+      const campSub = camp.loading ? "체험단 목록을 불러오는 중이에요" : camp.due ? `확인할 마감 ${camp.due}건 · 이번 달 수익 ${m ? won(m.amount) : "아직 입력 없음"}` : `이번 달 수익 ${m ? won(m.amount) : "아직 입력 없음"}`;
       return extra + `<div class="grid home-sum">
         <section class="card"><div class="card-h"><h2>${ic("routine")}오늘 루틴</h2><span class="pill-tag">${part.label}${st.total ? ` · ${st.done}/${st.total}` : ""}</span></div><div class="big">${st.empty ? "—" : st.pct}${st.empty ? "" : "<small>%</small>"}</div>${st.empty ? "" : `<div class="bar"><i style="width:${st.pct}%"></i></div>`}<div class="sub">${emptyMsg}</div></section>
         <section class="card"><div class="card-h"><h2>${ic("wedding")}결혼식</h2><span class="pill-tag">${(S.wedding.date || "").replace(/-/g, ".")}</span></div><div class="big">${dday(S.wedding.date)}</div><div class="sub">${esc(S.wedding.venue || "")}</div></section>
         <section class="card"><div class="card-h"><h2>${ic("move")}입주</h2><span class="pill-tag">${(S.moveIn.date || "").slice(0, 7).replace("-", ".")}경</span></div><div class="big">${dday(S.moveIn.date)}</div><div class="sub">대략 기준일 ${(S.moveIn.date || "").replace(/-/g, ".")}</div></section>
-        <section class="card"><div class="card-h"><h2>${ic("blog")}블로그</h2><span class="pill-tag">예시</span></div><div class="big">${sp}<small>건 진행 · 지연</small></div><div class="sub">이번 달 수익 ${m ? won(m.amount) : "아직 입력 없음"}</div></section>
+        <section class="card"><div class="card-h"><h2>${ic("blog")}블로그</h2><span class="pill-tag">${esc(campPill)}</span></div><div class="big">${camp.loading ? "—" : camp.active}<small>건 진행</small></div><div class="sub">${campSub}</div></section>
       </div>
       <div class="home-today">${routinePane(part.kind, `오늘의 ${part.label} 루틴`, { full: false })}</div>`;
     },
     routine: () => routineBoard(true),
-    blog: () => `<div class="stack">${blogToolsCard()}${campaignSection()}${blogRevenueCard()}${sponsorCard()}</div>`,
+    blog: () => `<div class="stack">${blogToolsCard()}${campaignSection()}${blogRevenueCard()}</div>`,
     wedding: () => `<div class="stack">${weddingCountCard()}${payCard("weddingPay", "결혼 준비 분담")}${todoCard("weddingTodo", "결혼 준비 체크리스트", "wedding", "weddingTodo", false)}</div>`,
     move: () => `<div class="stack">${moveCountCard()}<div class="pct-grid">${pctCard("moveSavePct", "이번 달 저축 진행률")}${pctCard("moveBalancePct", "잔금 준비 진행률")}</div>${payCard("movePay", "입주 분담")}${moveChecklistCard()}</div>`,
     market: () => marketView()
@@ -1401,8 +1402,6 @@
     else if (a === "rtime") { const v = t.value, item = find(S[t.dataset.list], t.dataset.id); if (item && v) item.time = v; }
     else if (a === "ramt") find(S.revenue, t.dataset.id).amount = Math.max(0, +t.value || 0);
     else if (a === "rmonth") { const v = t.value; if (v) find(S.revenue, t.dataset.id).month = v; }
-    else if (a === "sname") { const v = t.value.trim(); if (v) find(S.sponsors, t.dataset.id).name = v; }
-    else if (a === "sdue") find(S.sponsors, t.dataset.id).due = t.value;
     else if (a === "ttitle") { const v = t.value.trim(), item = find(S[t.dataset.list], t.dataset.id); if (item && v) item.title = v; }
     else if (a === "tdue") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.due = t.value.trim(); }
     else if (a === "ttip") { const item = find(S[t.dataset.list], t.dataset.id); if (item) item.tip = t.value.trim(); }
@@ -1472,9 +1471,7 @@
       else editSec[sec] = !editSec[sec];
     } else if (a === "rdel") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id);
     else if (a === "revdel") S.revenue = S.revenue.filter(x => x.id !== id);
-    else if (a === "sdel") S.sponsors = S.sponsors.filter(x => x.id !== id);
     else if (a === "tdel") S[t.dataset.list] = S[t.dataset.list].filter(x => x.id !== id);
-    else if (a === "sstat") { const s = find(S.sponsors, id); s.status = STAT[(STAT.indexOf(s.status) + 1) % STAT.length]; }
     else if (a === "campfilter") campaignFilter = t.dataset.filter || "all";
     else if (a === "campadd") { campaignModal = "add"; campaignEditKey = ""; }
     else if (a === "campedit") { campaignModal = "edit"; campaignEditKey = campId(id); }
@@ -1513,7 +1510,6 @@
       const title = (v.title || "").trim(); if (!title || !v.time) return;
       S[key].push({ id: uid(), time: v.time, title });
     } else if (n === "revenue") { const ex = S.revenue.find(r => r.month === v.month); if (ex) ex.amount = +v.amount; else S.revenue.push({ id: uid(), month: v.month, amount: +v.amount }); }
-    else if (n === "sponsor") S.sponsors.push({ id: uid(), name: v.name.trim(), due: v.due || "", status: "대기" });
     else if (n === "wedding") S.weddingTodo.push({ id: uid(), title: v.title.trim(), due: (v.due || "").trim(), done: false });
     else if (n === "move") S.moveTodo.push({ id: uid(), title: v.title.trim(), tip: (v.tip || "").trim(), due: (v.due || "").trim(), done: false });
     else if (n === "weddingMeta") { S.wedding.date = v.date; S.wedding.time = v.time; S.wedding.venue = (v.venue || "").trim(); }
